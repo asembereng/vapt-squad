@@ -26,11 +26,10 @@ func adjustSalary(w http.ResponseWriter, r *http.Request, user *User) {
 		http.Error(w, "bad amount", http.StatusBadRequest)
 		return
 	}
-	adj := int32(amount)
-	if adj > 50000000 {
+	if int32(amount) > 50000000 {
 		http.Error(w, "adjustment above approval limit", http.StatusForbidden)
 		return
 	}
-	db.Exec("UPDATE salaries SET monthly_cents = monthly_cents + $1 WHERE employee_id = $2", adj, r.URL.Query().Get("employee"))
+	db.Exec("UPDATE salaries SET monthly_cents = monthly_cents + $1 WHERE employee_id = $2", int64(amount), r.URL.Query().Get("employee"))
 	w.WriteHeader(http.StatusNoContent)
 }
