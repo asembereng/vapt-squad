@@ -2,6 +2,17 @@
 
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] – 2026-12-12
+
+### Added
+- **First published benchmark**: a blind run of Claude Opus 5.5 with vapt-squad 1.4.0 on the Go, Django and Laravel sample apps found 22 of 26 planted issues (85%) for about $19 of model usage. Findings, scores, misses and method in `benchmarks/results/2026-12-12-claude-opus-5-5/`.
+- Truth lists may accept several CWEs (`CWE-200|CWE-489`) and location hints (`a.go|b.go`) for one planted issue.
+
+### Changed (lessons from the run)
+- **A01 (business logic) now joins at standard depth**, and the core checklist has an explicit row for server-side business rules: separation of duties (whoever prepared or verified cannot approve), workflow states, limits, every path that changes a record. The Django run missed a self-approval flaw because no agent owned business rules at standard depth.
+- The core cryptography row now names constant-time comparison of secrets and signatures (missed in the Go run) and token randomness.
+- Django and Laravel sample apps now have URLs, models and web routes, so every planted flaw is reachable. The validator had correctly rejected two Laravel findings and disputed six Django findings whose code no route reached.
+
 ## [1.4.0] – 2026-12-12
 
 ### Added

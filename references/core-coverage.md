@@ -6,10 +6,11 @@ Applies to every engagement. `init_workspace.py` copies these items, plus the ch
 - [ ] Endpoint inventory reconciled between code and runtime traffic
 - [ ] Authorization matrix: every endpoint × every role, plus a second account of the same role (function, object and property level)
 - [ ] Authentication: MFA for privileged roles, lockout/rate limiting, password reset, session/token lifetime and revocation
+- [ ] Business rules enforced on the server for every path that changes a record (API, forms, admin, bulk actions, jobs): separation of duties (whoever prepared or verified cannot approve), workflow states checked before each transition, amounts and limits re-validated, done concurrently-safe
 - [ ] Input handling: injection classes, file upload, deserialisation, SSRF
 - [ ] Browser security: CSRF, CORS, CSP and security headers, clickjacking
 - [ ] Secrets: none in code, history, images, client bundles or mobile apps
-- [ ] Cryptography: TLS configuration, password hashing, key storage and rotation
+- [ ] Cryptography: TLS configuration, password hashing, key storage and rotation, randomness for tokens, secrets and signatures compared in constant time
 - [ ] Audit logging of security-relevant and business-critical actions, and its tamper resistance
 - [ ] Error handling: no stack traces, versions or internal details exposed
 - [ ] Dependencies scanned with exploitability triage; SBOM produced

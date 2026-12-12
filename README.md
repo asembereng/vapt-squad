@@ -98,7 +98,7 @@ flowchart LR
 - **Depth levels**: `quick` (pre-merge), `standard` (release), `deep` (go-live of a sensitive system), `assurance` (regulator- or court-facing, cross-model, chain of custody).
 - **9 sector profiles**: `gov-critical` (+ elections annex), `gov-finance`, `fintech`, `health`, `ngo-donor`, `enterprise`, `saas`, `web-commerce`, `generic`. Each defines worst outcomes, mission-impact levels, business invariants, adversaries, standards, a mandatory coverage checklist and attack scenarios.
 - **14 technology packs** with checklists and fix patterns: Go, Rust, Java/Kotlin (Spring, Quarkus, Micronaut), Python web (FastAPI, Flask), Django, Node/TypeScript, Laravel, WordPress/WooCommerce, .NET, Odoo, Flutter/Android, Microsoft 365/Entra/Azure, containers/Kubernetes/Terraform/CI pipelines, and web servers and hosts.
-- **A vulnerable sample app per pack** (123 planted issues) to measure what the squad finds on each stack, with each model and engine ([benchmarks/](benchmarks/README.md)).
+- **A vulnerable sample app per pack** (123 planted issues) to measure what the squad finds on each stack, with each model and engine ([benchmarks/](benchmarks/README.md)). First blind run, Claude Opus 5.5 on Go, Django and Laravel: **22 of 26 planted issues found, about $19, 25 minutes** ([results and misses](benchmarks/results/2026-12-12-claude-opus-5-5/README.md)).
 - **Logged-in testing** with one test account per role, login checks before the long run, TOTP codes, and credentials that never appear in files, evidence or reports ([guide](references/authenticated-testing.md)).
 - **Proof levels** from P0 (suspected) to P4 (chain demonstrated) on every validated finding.
 - **Checks against AI mistakes**: invented file and line references are rejected, the validator records a ten-point checklist per finding, and the CI gate never reports an incomplete assessment as a pass.
@@ -176,7 +176,7 @@ Based on each project's public README or listing as of December 2026 (Shannon: a
 | Incomplete run never reported as clean | ✅ | ✅ | – | – | – | – | – |
 | Rejects invented file/line references | ✅ | ✅ | – | – | – | – | – |
 | Technology packs (checklists + fixes) | ✅ 14 | – | – | – | ◐ | ◐ | – |
-| Vulnerable sample app per pack | ✅ 14 (123 issues) | – | – | – | – | – | – |
+| Vulnerable sample app per pack | ✅ 14 (123 issues), results published | – | – | – | – | – | – |
 | Published benchmark on a real app | – (roadmap) | ✅ | ◐ | – | – | – | – |
 | Multilingual reports (EN/FR), Word/Excel | ✅ | – | – | – | – | – | – |
 | Licence | MIT | AGPL-3.0 | Apache-2.0 | MIT | MIT | CC BY-SA 4.0 | MIT |
@@ -224,7 +224,7 @@ CI runs the tests on Python 3.9, 3.11 and 3.12, with and without the optional pa
 
 - Ready-made scanner toolbox (container image) with browser automation for authenticated testing and exploit proof.
 - Published benchmark results on OWASP Juice Shop, crAPI and seeded business-logic apps.
-- Published benchmark results on the bundled sample apps and on a real open-source application, scored against its later security fixes.
+- Benchmark runs on the remaining sample apps, with other models and the multi-session engine, and on a real open-source application scored against its later security fixes.
 - More stack packs (Ruby on Rails, Kotlin/Swift native mobile, AWS/GCP, data stores, GraphQL, LLM applications, SAP), more report languages.
 
 ## Responsible use

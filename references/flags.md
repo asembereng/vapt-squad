@@ -81,8 +81,8 @@ Flags can come from the command line, from a config file (`--config engagement.y
 | Depth | Purpose | Agents | Validation | Typical effort |
 |---|---|---|---|---|
 | `quick` | Pre-merge or sprint check | A00, A04 (code), A10 (supply chain), A07 if IaC present, A13 | two-key on High/Critical | hours |
-| `standard` | Release check | quick + A03 (web/API), A05 (crypto/identity), A11 (privacy), A06 if mobile present | two-key | 1–2 days |
-| `deep` | Go-live of a sensitive system | standard + A01 (domain/business logic), A02 (threat model), A08 (data integrity), A09 (resilience), A12 (external surface) | two-key + chained scenarios | several days |
+| `standard` | Release check | quick + A01 (business logic: approval rules, limits, workflow states), A03 (web/API), A05 (crypto/identity), A11 (privacy), A06 if mobile present | two-key | 1–2 days |
+| `deep` | Go-live of a sensitive system | standard + A02 (threat model), A08 (data integrity), A09 (resilience), A12 (external surface) | two-key + chained scenarios | several days |
 | `assurance` | Critical systems, regulator- or court-facing | all agents, cross-model validator, evidence chain of custody | strict | 1–3 weeks equivalent |
 
 A00 may add an agent below its depth when the stack needs it (e.g. A06 whenever there is an Android/iOS app) and records why in `decisions.md`.

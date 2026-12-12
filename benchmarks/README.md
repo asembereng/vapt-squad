@@ -36,6 +36,14 @@ python benchmarks/run.py score go --workspace <workspace>
 
 A finding matches a planted issue when its location names the right file and its CWE is the same. A CWE from the same family also counts, but then each finding can be credited only once.
 
+## Published results
+
+| Date | vapt-squad | Model | Engine | Apps | Found | Details |
+|---|---|---|---|---|---|---|
+| 2026-12-12 | 1.4.0 | Claude Opus 5.5 | single | Go, Django, Laravel | 22/26 (85%) | [report](results/2026-12-12-claude-opus-5-5/README.md) |
+
+All runs are listed in [`results/results.csv`](results/results.csv).
+
 ## Publishing results
 
 Publish what you measured with its settings: date, vapt-squad version, pack, depth, engine, models, recall, severity agreement, time and cost. Do not publish a single headline number without the setup behind it.

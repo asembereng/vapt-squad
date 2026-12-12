@@ -39,7 +39,7 @@ CRITICAL_PROFILES = {"gov-critical", "gov-finance", "fintech", "health"}
 
 ROSTER = {
     "quick": ["A00", "A04", "A10", "A13"],
-    "standard": ["A00", "A03", "A04", "A05", "A10", "A11", "A13"],
+    "standard": ["A00", "A01", "A03", "A04", "A05", "A10", "A11", "A13"],
     "deep": ["A00", "A01", "A02", "A03", "A04", "A05", "A07", "A08", "A09", "A10", "A11", "A12", "A13"],
     "assurance": ["A00", "A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10", "A11", "A12", "A13"],
 }
