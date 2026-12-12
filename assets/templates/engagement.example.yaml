@@ -1,0 +1,18 @@
+# Example vapt-squad configuration. Command-line flags override these values.
+target: ./src
+mode: local              # local | hosted | hybrid
+auth_ref: ""             # required for hosted/hybrid, or when owner is client/third-party
+prod: none               # none | readonly
+data_residency: cloud    # cloud | local-model | redact
+client: "Example Ministry"
+owner: ours              # ours | client | third-party
+profile: gov-finance
+stack: auto
+depth: deep
+engine: native           # native | multi-session | single
+model: claude
+cross_model: [codex, gemini]
+validation: two-key
+lang: [en, fr]
+brand: 2mcorp
+format: [md, docx, xlsx]

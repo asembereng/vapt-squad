@@ -1,0 +1,58 @@
+# Finding format
+
+One file per finding: `assessment/findings/F-###.md`. The header between `---` lines is read by the scripts, so keep the keys and the `key: value` form exactly. Lists use `[a, b]`. The body is free text under the headings below. Write findings in English; reports are translated later.
+
+```markdown
+---
+id: F-301
+title: Verifier can approve their own submission through the bulk-approve endpoint
+status: Draft            # Draft | Validated | Disputed | Rejected | Accepted-Risk | Fixed
+reporter: A03
+validators: [A04, A13]
+component: workflow/approve (POST /api/v1/submissions/bulk-approve)
+category: OWASP A01 Broken Access Control; API5 BFLA
+cwe: CWE-285
+nature: vulnerability    # vulnerability | exploitation
+confidence: confirmed    # confirmed | probable | suspected
+cvss_vector: CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N
+cvss_score: 7.1
+impact: MI4              # MI0..MI4, defined in the profile
+priority: Critical       # Critical-Silent | Critical | High | Medium | Low | Info
+detected: no             # would existing monitoring detect exploitation? yes | no | partial
+effort: S                # S (< 1 day) | M (1–5 days) | L (> 5 days)
+owner: Backend lead
+window: 0-7              # 0-7 | 0-30 | 30-90 | 90+ | next-release
+standards: [ASVS 4.0.3 V4.1.3, ASVS V4.2.1, ISO 27001 A.5.15]
+stack: django
+prior: none              # prior finding id if this is a repeat, else none
+---
+
+## Summary
+One paragraph a non-technical manager can understand: what is wrong, who could do it, what would happen.
+
+## Impact
+Technical impact, then business or mission impact in the profile's terms. Say whether this is a vulnerability or evidence of exploitation, and why.
+
+## Evidence and reproduction
+Preconditions (role, data, configuration). Exact numbered steps. Evidence references (`evidence/F-301/...`) with hashes from SHA256SUMS. Root cause in code with file and line, if known.
+
+## Recommendation
+**Fix:** the specific change for this stack (setting, code, policy), with a short snippet where it helps.
+**Short-term workaround:** what reduces risk until the fix ships.
+**Verification:** the exact retest that proves the fix (what must now fail or succeed).
+
+## Validation
+Validator notes: who reproduced it, how, result. Any dissent and how it was resolved.
+```
+
+French headings (`Résumé`, `Impact`, `Preuves et reproduction`, `Recommandation`, `Validation`) are also accepted by the scripts, but write findings in English when possible.
+
+## Rules the validator script enforces
+
+- All header keys present; enumerated values valid.
+- `priority` is consistent with severity.md: at least the higher of the CVSS band and the MI band; `Critical-Silent` only with `impact: MI4` and `detected: no`. Lowering by one band is accepted only with an extra header line `priority_override: <reason>` and a row in `decisions.md` naming the finding id.
+- At least one validator, never the reporter.
+- High, Critical and Critical-Silent: A13 among validators once status is Validated. Under `strict`, every Validated finding.
+- `nature: exploitation`: A08 and A13 among validators.
+- The four body headings present and non-empty.
+- No apparent secrets (private keys, cloud keys, tokens, passwords) anywhere in the file.

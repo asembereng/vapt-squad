@@ -1,0 +1,394 @@
+#!/usr/bin/env python3
+"""vapt-squad preflight: resolve flags, detect stacks and tools, apply best-practice checks.
+
+Writes <out>/engagement.json and <out>/preflight-report.md.
+Exit codes: 0 = OK, 1 = warnings need user confirmation, 2 = STOP.
+
+Example:
+  python scripts/preflight.py --target ./repo --profile fintech --depth deep \
+      --lang en,fr --model claude --data-residency cloud --out ./assessment
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import DEPTHS, PROFILES, STACKS  # noqa: E402
+
+PROFILE_DEFAULTS = {
+    "gov-critical": {"depth": "deep", "standards": ["asvs-l3", "api-top10", "masvs", "cis", "iso27001", "nist-csf"]},
+    "gov-finance": {"depth": "deep", "standards": ["asvs-l2", "asvs-l3-payments", "api-top10", "iso27001", "coso-sod"]},
+    "fintech": {"depth": "deep", "standards": ["asvs-l3", "api-top10", "masvs-l2", "pci-dss-4", "iso27001", "swift-cscf"]},
+    "health": {"depth": "standard", "standards": ["asvs-l2", "asvs-l3-clinical", "api-top10", "masvs", "fhir-security", "iso27799"]},
+    "ngo-donor": {"depth": "standard", "standards": ["asvs-l2", "api-top10", "masvs", "iso27001", "donor-dp-policy"]},
+    "enterprise": {"depth": "standard", "standards": ["asvs-l2", "api-top10", "cis", "m365-secure-score", "iso27001"]},
+    "saas": {"depth": "standard", "standards": ["asvs-l2", "asvs-l3-tenancy", "api-top10", "samm", "cis", "soc2", "iso27001"]},
+    "web-commerce": {"depth": "standard", "standards": ["asvs-l2", "owasp-top10", "pci-dss-4"]},
+    "generic": {"depth": "standard", "standards": ["asvs-l2", "owasp-top10", "api-top10", "cis"]},
+}
+CRITICAL_PROFILES = {"gov-critical", "gov-finance", "fintech", "health"}
+
+ROSTER = {
+    "quick": ["A00", "A04", "A10", "A13"],
+    "standard": ["A00", "A03", "A04", "A05", "A10", "A11", "A13"],
+    "deep": ["A00", "A01", "A02", "A03", "A04", "A05", "A07", "A08", "A09", "A10", "A11", "A12", "A13"],
+    "assurance": ["A00", "A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10", "A11", "A12", "A13"],
+}
+
+CORE_TOOLS = ["semgrep", "gitleaks", "trivy", "osv-scanner"]
+STACK_TOOLS = {
+    "django": ["bandit", "pip-audit"],
+    "odoo": ["bandit", "pip-audit"],
+    "node": ["npm"],
+    "laravel": ["composer", "phpstan"],
+    "dotnet": ["dotnet"],
+    "flutter-android": ["flutter", "jadx", "apktool", "adb"],
+    "generic-web": ["docker", "hadolint", "checkov"],
+    "m365-azure": ["az", "pwsh", "prowler"],
+}
+HOSTED_TOOLS = ["nmap", "nuclei", "testssl.sh"]
+
+CLOUD_MODEL_HINTS = ("claude", "codex", "gpt", "openai", "gemini", "anthropic", "copilot", "cursor")
+LOCAL_MODEL_HINTS = ("ollama", "lmstudio", "lm-studio", "vllm", "llama.cpp", "local", "tgi")
+
+KEYWORDS = [
+    ("gov-critical", r"election|ballot|polling|returning.officer|voter|civil.?regist|national.?id|birth.?regist", 3),
+    ("gov-finance", r"payroll|payslip|salary|pension|ifmis|treasury|revenue.?authority|tax.?assess|establishment", 2),
+    ("fintech", r"ledger|wallet|remit|money.?transfer|fx.?rate|settlement|swift|iban|mobile.?money|kyc|aml", 2),
+    ("health", r"patient|clinical|fhir|hl7|dhis2|openimis|claim.?adjudicat|prescription|insuree", 2),
+    ("ngo-donor", r"grant|donor|beneficiar|scholarship|disbursement|kobo|odk", 2),
+    ("saas", r"tenant|multi.?tenant|subscription.?plan|organisation_id|organization_id", 2),
+    ("web-commerce", r"cart|checkout|coupon|woocommerce|magento|shopify", 1),
+]
+
+
+def load_config(path: str | None) -> dict:
+    if not path:
+        return {}
+    p = Path(path)
+    text = p.read_text(encoding="utf-8")
+    if p.suffix in (".yaml", ".yml"):
+        try:
+            import yaml  # type: ignore
+        except ImportError:
+            raise SystemExit("PyYAML not installed: use a .json config or `pip install pyyaml`.")
+        return yaml.safe_load(text) or {}
+    return json.loads(text)
+
+
+def split_list(v) -> list[str]:
+    if v is None:
+        return []
+    if isinstance(v, list):
+        return [str(x).strip() for x in v if str(x).strip()]
+    return [x.strip() for x in str(v).split(",") if x.strip()]
+
+
+def is_url(t: str) -> bool:
+    return bool(re.match(r"^[a-z][a-z0-9+.-]*://", t, re.I))
+
+
+def iter_files(root: Path, limit: int = 20000):
+    skip = {".git", "node_modules", ".venv", "venv", "__pycache__", "build", "dist", ".dart_tool", "vendor", "bin", "obj"}
+    n = 0
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in skip]
+        for f in filenames:
+            yield Path(dirpath) / f
+            n += 1
+            if n >= limit:
+                return
+
+
+def detect_stacks(paths: list[Path]) -> tuple[list[str], dict]:
+    found, evidence = set(), {}
+
+    def mark(stack, why):
+        found.add(stack)
+        evidence.setdefault(stack, why)
+
+    for root in paths:
+        if root.is_file():
+            root = root.parent
+        for f in iter_files(root):
+            name = f.name
+            low = name.lower()
+            if name == "manage.py" or (name in ("requirements.txt", "pyproject.toml") and _contains(f, r"(?i)\bdjango\b")):
+                mark("django", str(f))
+            if name == "__manifest__.py" or name == "odoo-bin" or low.endswith("odoo.conf"):
+                mark("odoo", str(f))
+            if name == "pubspec.yaml" or name == "AndroidManifest.xml":
+                mark("flutter-android", str(f))
+            if name == "artisan" or (name == "composer.json" and _contains(f, r"laravel/framework")):
+                mark("laravel", str(f))
+            if low.endswith((".csproj", ".sln")):
+                mark("dotnet", str(f))
+            if name == "package.json" and "node_modules" not in f.parts:
+                mark("node", str(f))
+            if low.endswith((".bicep",)) or name == "azure-pipelines.yml" or (low.endswith(".tf") and _contains(f, r"azurerm")):
+                mark("m365-azure", str(f))
+            if name in ("Dockerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yaml", "compose.yml") or low.endswith(".dockerfile"):
+                mark("generic-web", str(f))
+    if found and "generic-web" not in found:
+        found.add("generic-web")
+        evidence.setdefault("generic-web", "added by default for web/infra checks")
+    return sorted(found), evidence
+
+
+def _contains(f: Path, pattern: str, max_bytes: int = 200_000) -> bool:
+    try:
+        return re.search(pattern, f.read_text(encoding="utf-8", errors="ignore")[:max_bytes]) is not None
+    except OSError:
+        return False
+
+
+def suggest_profile(paths: list[Path], stacks: list[str]) -> tuple[str, dict, str | None]:
+    scores = {p: 0 for p in PROFILES}
+    annex = None
+    rx = [(p, re.compile(r, re.I), w) for p, r, w in KEYWORDS]
+    for root in paths:
+        if root.is_file():
+            root = root.parent
+        for f in iter_files(root, limit=6000):
+            if f.suffix.lower() not in {".py", ".md", ".js", ".ts", ".php", ".cs", ".dart", ".xml", ".yml", ".yaml", ".json", ".html"}:
+                continue
+            try:
+                text = (f.name + " " + f.read_text(encoding="utf-8", errors="ignore")[:20000]).lower()
+            except OSError:
+                continue
+            for p, r, w in rx:
+                hits = len(r.findall(text))
+                if hits:
+                    scores[p] += min(hits, 20) * w
+            if re.search(r"election|ballot|polling.station|returning.officer", text):
+                annex = "elections"
+    if "odoo" in stacks or "dotnet" in stacks:
+        scores["enterprise"] += 15
+    best = max(scores, key=lambda k: scores[k])
+    if scores[best] < 10:
+        best = "generic"
+    if best != "gov-critical":
+        annex = None
+    return best, scores, annex
+
+
+def tool_available(name: str) -> str | None:
+    return shutil.which(name)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config")
+    ap.add_argument("--target")
+    ap.add_argument("--mode", choices=["local", "hosted", "hybrid"])
+    ap.add_argument("--auth-ref")
+    ap.add_argument("--prod")
+    ap.add_argument("--data-residency", choices=["cloud", "local-model", "redact"])
+    ap.add_argument("--client")
+    ap.add_argument("--owner", choices=["ours", "client", "third-party"])
+    ap.add_argument("--out-of-scope")
+    ap.add_argument("--profile", choices=PROFILES)
+    ap.add_argument("--annex")
+    ap.add_argument("--stack")
+    ap.add_argument("--standards")
+    ap.add_argument("--focus")
+    ap.add_argument("--exclude")
+    ap.add_argument("--depth", choices=DEPTHS)
+    ap.add_argument("--engine", choices=["native", "multi-session", "single"])
+    ap.add_argument("--model")
+    ap.add_argument("--cross-model")
+    ap.add_argument("--validation", choices=["two-key", "strict"])
+    ap.add_argument("--prior")
+    ap.add_argument("--retest")
+    ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--report")
+    ap.add_argument("--format")
+    ap.add_argument("--brand", choices=["2mcorp", "client", "neutral"])
+    ap.add_argument("--lang")
+    ap.add_argument("--out", default="assessment", help="assessment folder to write into")
+    a = ap.parse_args()
+
+    cfg = load_config(a.config)
+
+    def get(key, default=None):
+        v = getattr(a, key.replace("-", "_"), None)
+        if v not in (None, False):
+            return v
+        return cfg.get(key.replace("-", "_"), cfg.get(key, default))
+
+    stops, warns, notices = [], [], []
+
+    targets = split_list(get("target"))
+    mode = get("mode", "local")
+    auth_ref = get("auth_ref")
+    prod = str(get("prod", "none"))
+    residency = get("data_residency")
+    owner = get("owner", "ours")
+    model = str(get("model", "unknown")).lower()
+
+    # --- targets
+    local_paths, urls = [], []
+    if not targets:
+        stops.append(("S6", "No --target given.", "Pass the source folder (and/or approved URLs) to assess."))
+    for t in targets:
+        if is_url(t):
+            urls.append(t)
+        else:
+            p = Path(t).expanduser().resolve()
+            if not p.exists():
+                stops.append(("S6", f"Target path does not exist: {t}", "Check the path."))
+            else:
+                local_paths.append(p)
+
+    # --- STOP rules
+    if mode in ("hosted", "hybrid") and not auth_ref:
+        stops.append(("S1", f"--mode {mode} without --auth-ref.",
+                      "Get written approval from whoever controls the hosted systems and pass its reference with --auth-ref."))
+    if prod not in ("none", "readonly"):
+        stops.append(("S2", f"--prod {prod} is not allowed.", "Use --prod none (default) or --prod readonly."))
+    if mode == "local" and urls:
+        stops.append(("S3", f"URL target(s) {urls} while --mode local.",
+                      "Remove the URLs, or use --mode hosted/hybrid with --auth-ref."))
+    if owner in ("client", "third-party") and not auth_ref:
+        stops.append(("S4", f"--owner {owner} without --auth-ref.",
+                      "Record the code owner's consent reference with --auth-ref, even for local testing."))
+    if residency == "local-model" and any(h in model for h in CLOUD_MODEL_HINTS) and not any(h in model for h in LOCAL_MODEL_HINTS):
+        stops.append(("S5", f"--data-residency local-model but --model '{model}' looks like a cloud service.",
+                      "Run on a self-hosted model (e.g. --model ollama:<name>) or change the residency decision with the client."))
+
+    # --- stacks and profile
+    if get("stack") and str(get("stack")) != "auto":
+        stacks = [s for s in split_list(get("stack")) if s in STACKS]
+        stack_evidence = {s: "set by user" for s in stacks}
+    else:
+        stacks, stack_evidence = detect_stacks(local_paths) if local_paths else ([], {})
+    suggested, scores, suggested_annex = suggest_profile(local_paths, stacks) if local_paths else ("generic", {}, None)
+    profile = get("profile") or suggested
+    annex = get("annex") or (suggested_annex if profile == "gov-critical" else None)
+    if get("profile") and get("profile") != suggested and local_paths:
+        warns.append(("W8", f"Profile '{profile}' differs from the suggestion '{suggested}' based on the code.",
+                      "Confirm the profile is intentional; it sets how severely findings are rated."))
+    if not get("profile"):
+        notices.append(f"Profile not given: suggested '{suggested}' from code signals. Confirm with the user before Phase 1.")
+
+    depth = get("depth") or PROFILE_DEFAULTS[profile]["depth"]
+    validation = get("validation") or ("strict" if depth == "assurance" else "two-key")
+    engine = get("engine") or "native"
+    cross = split_list(get("cross_model"))
+    standards = split_list(get("standards")) or PROFILE_DEFAULTS[profile]["standards"]
+    langs = [l for l in split_list(get("lang") or "en") if l in ("en", "fr")] or ["en"]
+
+    # --- WARN rules
+    if depth == "quick" and profile in CRITICAL_PROFILES:
+        warns.append(("W1", f"--depth quick on profile {profile}.",
+                      "Business-logic and authorization depth will be skipped; use standard or deeper for these systems."))
+    if engine == "single" and not cross:
+        warns.append(("W2", "Single engine without --cross-model.",
+                      "Validator independence is weaker; the report will state this."))
+    if not residency and owner != "ours":
+        warns.append(("W3", "No --data-residency decision for code you do not own.",
+                      "Agree with the client whether cloud models may process it: cloud, local-model or redact."))
+    if not residency and owner == "ours":
+        notices.append("--data-residency not set; defaulting to 'cloud' for code owned by us.")
+        residency = "cloud"
+    if prod == "readonly":
+        warns.append(("W4", "--prod readonly.", "Every production action must be approved, logged and hashed (rules 5–6)."))
+    if depth == "assurance" and not cross:
+        warns.append(("W5", "Assurance depth without --cross-model.", "Add at least one other model for the validator."))
+    if depth == "assurance" and validation == "two-key":
+        warns.append(("W7", "Assurance depth with two-key validation.", "Assurance normally uses --validation strict."))
+
+    # --- tools
+    tools = {}
+    needed = list(CORE_TOOLS)
+    for s in stacks:
+        needed += STACK_TOOLS.get(s, [])
+    if mode in ("hosted", "hybrid"):
+        needed += HOSTED_TOOLS
+    for t in dict.fromkeys(needed):
+        tools[t] = tool_available(t)
+    missing = [t for t, p in tools.items() if not p]
+    if missing:
+        warns.append(("W6", f"Security tools missing: {', '.join(missing)}.",
+                      "Install them, or accept that their checks become coverage gaps."))
+
+    # --- roster
+    roster = list(ROSTER[depth])
+    if "flutter-android" in stacks and "A06" not in roster:
+        roster.append("A06")
+        notices.append("A06 (mobile) added because a mobile app was detected.")
+    if any(s in stacks for s in ("generic-web", "m365-azure")) and "A07" not in roster:
+        roster.append("A07")
+        notices.append("A07 (infrastructure) added because containers/IaC/cloud config were detected.")
+    if mode in ("hosted", "hybrid") and "A12" not in roster:
+        roster.append("A12")
+        notices.append("A12 (external surface) added for hosted targets.")
+    roster = sorted(set(roster), key=lambda r: int(r[1:]))
+
+    notices.append(f"Standards applied: {', '.join(standards)}.")
+    notices.append(f"Report languages: {', '.join(langs)}.")
+    if annex:
+        notices.append(f"Annex '{annex}' loaded on top of profile {profile}.")
+
+    engagement = {
+        "created_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "client": get("client") or "",
+        "targets": {"local": [str(p) for p in local_paths], "urls": urls},
+        "mode": mode, "auth_ref": auth_ref or "", "prod": prod,
+        "data_residency": residency, "owner": owner,
+        "out_of_scope": split_list(get("out_of_scope")),
+        "profile": profile, "profile_suggested": suggested, "annex": annex,
+        "stacks": stacks, "stack_evidence": stack_evidence,
+        "standards": standards,
+        "focus": split_list(get("focus")), "exclude": split_list(get("exclude")),
+        "depth": depth, "roster": roster,
+        "engine": engine, "model": model, "cross_model": cross, "validation": validation,
+        "prior": get("prior") or "", "retest": get("retest") or "",
+        "dry_run": bool(get("dry_run")), "resume": bool(get("resume")),
+        "report": split_list(get("report")) or ["exec", "technical", "register", "roadmap", "compliance", "retest"],
+        "format": split_list(get("format")) or ["md", "docx", "xlsx"],
+        "brand": get("brand") or "2mcorp", "lang": langs,
+        "tools": {k: (v or None) for k, v in tools.items()},
+        "checks": {"stop": [list(s) for s in stops], "warn": [list(w) for w in warns], "notice": notices},
+    }
+
+    out = Path(a.out).expanduser().resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "engagement.json").write_text(json.dumps(engagement, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    lines = ["# Preflight report", "", f"Generated {engagement['created_utc']}", ""]
+    lines += ["| Setting | Value |", "|---|---|"]
+    for k in ["client", "mode", "owner", "data_residency", "profile", "annex", "depth", "engine", "model",
+              "validation", "brand"]:
+        lines.append(f"| {k} | {engagement[k] if engagement[k] not in (None, '') else '—'} |")
+    lines.append(f"| targets | {', '.join(engagement['targets']['local'] + urls) or '—'} |")
+    lines.append(f"| stacks | {', '.join(stacks) or '—'} |")
+    lines.append(f"| roster | {', '.join(roster)} |")
+    lines.append(f"| languages | {', '.join(langs)} |")
+    lines += ["", "## STOP", ""] + ([f"- **{c}** {m} → {fix}" for c, m, fix in stops] or ["- none"])
+    lines += ["", "## WARN (needs confirmation)", ""] + ([f"- **{c}** {m} → {fix}" for c, m, fix in warns] or ["- none"])
+    lines += ["", "## NOTICE", ""] + [f"- {n}" for n in notices]
+    lines += ["", "## Tools", "", "| Tool | Found |", "|---|---|"] + [f"| {t} | {p or 'MISSING'} |" for t, p in tools.items()]
+    (out / "preflight-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    print("\n".join(lines))
+    if stops:
+        print("\nRESULT: STOP – fix the items above before continuing.")
+        return 2
+    if warns:
+        print("\nRESULT: WARN – show each warning to the user and get explicit confirmation before continuing.")
+        return 1
+    print("\nRESULT: OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

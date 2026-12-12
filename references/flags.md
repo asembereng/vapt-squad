@@ -1,0 +1,122 @@
+# Flags, defaults and best-practice checks
+
+Flags can come from the command line, from a config file (`--config engagement.yaml` or `.json`, same keys without the leading dashes, underscores instead of hyphens) or from plain language. Command-line flags override the config file. `scripts/preflight.py` resolves them and writes `assessment/engagement.json`.
+
+## Contents
+1. Flag reference
+2. Depth levels and team roster
+3. Plain-language mapping
+4. Best-practice checks (STOP / WARN / NOTICE)
+
+## 1. Flag reference
+
+### Scope and safety
+| Flag | Values | Default | Meaning |
+|---|---|---|---|
+| `--target` | path(s) or URL(s), comma-separated | required | What is assessed. Paths are source code; URLs are hosted targets. |
+| `--mode` | `local`, `hosted`, `hybrid` | `local` | `local`: build and test a copy from source. `hosted`: test approved running systems. `hybrid`: both. |
+| `--auth-ref` | text | none | Reference of the written approval for hosted targets (letter, contract clause, email ID). Required for `hosted`/`hybrid`. |
+| `--prod` | `none`, `readonly` | `none` | Whether read-only evidence collection from production is allowed. |
+| `--data-residency` | `cloud`, `local-model`, `redact` | none (must be set for client code) | Where client material may be processed. |
+| `--client` | text | none | Client name (used in reports and to decide ownership checks). |
+| `--owner` | `ours`, `client`, `third-party` | `ours` | Who owns the code. `client`/`third-party` with local mode still needs the owner's consent reference in `--auth-ref`. |
+| `--out-of-scope` | comma-separated | none | Hosts, paths or modules never to touch. |
+
+### What to apply
+| Flag | Values | Default |
+|---|---|---|
+| `--profile` | `gov-critical`, `gov-finance`, `fintech`, `health`, `ngo-donor`, `enterprise`, `saas`, `web-commerce`, `generic` | suggested by preflight, confirmed by user |
+| `--annex` | e.g. `elections` | none; loads `profiles/annex-<name>.md` on top of the profile |
+| `--stack` | `auto` or list: `django`, `odoo`, `m365-azure`, `flutter-android`, `laravel`, `dotnet`, `node`, `generic-web` | `auto` (detected from files) |
+| `--standards` | list, e.g. `asvs-l3,api-top10,masvs,pci-dss,iso27001,cis` | profile defaults |
+| `--focus` | `authz`, `business-logic`, `crypto`, `mobile`, `infra`, `cloud`, `supply-chain`, `privacy`, `availability` | all relevant to depth |
+| `--exclude` | same values as `--focus` | none |
+
+### How deep
+| Flag | Values | Default |
+|---|---|---|
+| `--depth` | `quick`, `standard`, `deep`, `assurance` | `standard` (`deep` for `gov-critical` and `fintech`) |
+
+### Team and validation
+| Flag | Values | Default |
+|---|---|---|
+| `--engine` | `native`, `multi-session`, `single` | `native` if the harness can spawn sub-agents, else `single` |
+| `--model` | the harness/model running A00, e.g. `claude`, `codex`, `gemini`, `ollama:qwen-coder`, `lmstudio:<name>`, `vllm:<name>` | `unknown`; set it so preflight can check data residency |
+| `--cross-model` | list of CLIs/models, e.g. `claude,codex,gemini` | none; required at `assurance` |
+| `--validation` | `two-key`, `strict` | `two-key` (`strict` at `assurance`) |
+
+`two-key`: every finding confirmed by a second specialist; High/Critical also reproduced by A13. `strict`: every finding, whatever its priority, reproduced by A13 from the written steps alone.
+
+### Inputs and repeat runs
+| Flag | Values | Meaning |
+|---|---|---|
+| `--prior` | path | Earlier findings, sealed until Phase 4, then compared (Fixed / Still present / Regressed / Not reproducible / Not tested). |
+| `--retest` | path to `register.csv` | Retest only those findings against their retest criteria. |
+| `--resume` | flag | Continue from `assessment/board.md`. |
+| `--dry-run` | flag | Produce the plan only: roster, task cards, coverage matrix, tool gaps. No testing. |
+
+### Output
+| Flag | Values | Default |
+|---|---|---|
+| `--report` | `exec`, `technical`, `register`, `roadmap`, `compliance`, `retest` | all |
+| `--format` | `md`, `docx`, `pdf`, `xlsx` | `md,docx,xlsx` |
+| `--brand` | `2mcorp`, `client`, `neutral` | `2mcorp` |
+| `--lang` | `en`, `fr`, `en,fr` | `en` |
+
+## 2. Depth levels and team roster
+
+| Depth | Purpose | Agents | Validation | Typical effort |
+|---|---|---|---|---|
+| `quick` | Pre-merge or sprint check | A00, A04 (code), A10 (supply chain), A07 if IaC present, A13 | two-key on High/Critical | hours |
+| `standard` | Release check | quick + A03 (web/API), A05 (crypto/identity), A11 (privacy), A06 if mobile present | two-key | 1–2 days |
+| `deep` | Go-live of a sensitive system | standard + A01 (domain/business logic), A02 (threat model), A08 (data integrity), A09 (resilience), A12 (external surface) | two-key + chained scenarios | several days |
+| `assurance` | Critical systems, regulator- or court-facing | all agents, cross-model validator, evidence chain of custody | strict | 1–3 weeks equivalent |
+
+A00 may add an agent below its depth when the stack needs it (e.g. A06 whenever there is an Android/iOS app) and records why in `decisions.md`.
+
+## 3. Plain-language mapping
+
+| User says | Flags |
+|---|---|
+| "quick check", "before I merge" | `--depth quick` |
+| "full review", "before go-live", "pentest" | `--depth deep` |
+| "for the regulator / auditor / court", "highest assurance" | `--depth assurance` |
+| "our live system", "the server at …" | `--mode hosted` (needs `--auth-ref`) |
+| "in French", "en français" | `--lang fr` |
+| "both languages" | `--lang en,fr` |
+| "client doesn't allow AI in the cloud" | `--data-residency local-model` |
+| "anonymise what goes to the cloud" | `--data-residency redact` |
+| "check if last time's issues are fixed" | `--retest <register>` |
+| "just show me the plan" | `--dry-run` |
+
+## 4. Best-practice checks
+
+Preflight applies these rules. They encode practice from OWASP WSTG/ASVS, PTES, NIST SP 800-115, CREST and common rules-of-engagement standards.
+
+### STOP: run will not proceed
+| ID | Rule | Why |
+|---|---|---|
+| S1 | `--mode hosted` or `hybrid` without `--auth-ref` | Testing a system without the owner's written approval is unlawful in most countries and breaks every pentest standard. |
+| S2 | `--prod` set to anything other than `none`/`readonly` | Active tests against production can corrupt live data or take services down. |
+| S3 | A URL target while `--mode local` | Mode and targets contradict each other; fix one. |
+| S4 | `--owner client` or `third-party` without `--auth-ref` | Even local testing of someone else's code needs their consent. |
+| S5 | `--data-residency local-model` while the configured engine/model is a known cloud CLI | Client material would leave the approved environment. |
+| S6 | No target, or target path does not exist | Nothing to assess. |
+
+### WARN: needs explicit confirmation
+| ID | Rule | Why |
+|---|---|---|
+| W1 | `--depth quick` with profile `gov-critical`, `gov-finance`, `fintech` or `health` | A quick pass skips business-logic and authorization depth, where most serious flaws in these systems sit. |
+| W2 | `--engine single` without `--cross-model` | The validator shares the tester's context, so independence is weaker. The report will say so. |
+| W3 | `--data-residency` not set and `--owner` is not `ours` | Client code is about to be processed with no residency decision recorded. |
+| W4 | `--prod readonly` | Production is evidence; every action must be logged and hashed. |
+| W5 | `--depth assurance` without `--cross-model` | Assurance claims model independence it would not have. |
+| W6 | Key security tools missing for the detected stack | Those checks become coverage gaps; install them or accept the gaps. |
+| W7 | `--validation two-key` at depth `assurance` | Assurance normally needs `strict`. |
+| W8 | Profile chosen differs from the one suggested by detection | Severity calibration depends on the profile; confirm it is intentional. |
+
+### NOTICE: informational
+- Standards added automatically by the profile.
+- Agents added because of detected stacks (e.g. A06 for a Flutter app).
+- Tools found and their versions.
+- Languages that will be produced.
