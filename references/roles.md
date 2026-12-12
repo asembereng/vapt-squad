@@ -32,6 +32,7 @@ A00 Engagement Lead · A01 Domain & Business-Logic Analyst · A02 Threat Modelli
 - **Owns:** review of all source in scope.
 - **Methods:** SAST (Semgrep with stack rulesets plus custom rules for this system's invariants; language tools listed in the stack file); secrets scan across full git history (gitleaks, trufflehog); manual line-by-line review of every authorization check against the endpoint inventory, every input path into critical data, every state transition, every cryptographic call, every scheduled job, migration, seed and admin command.
 - **Hunt for:** backdoors, debug bypasses, hard-coded credentials, feature flags that switch off controls, logic trusting client-supplied identity, role, tenant, amount or timestamp, rounding/overflow in money or totals, raw SQL, unsafe deserialisation, paths that change critical data without the audit trail.
+- **Also owns:** running `run_scanners.py` (CodeQL where available) and triaging the output; writing a Semgrep variant rule for every validated code-pattern finding (`references/scanners.md`); reviewing other agents' fix patches with `fix_review.py`.
 - **Must answer:** Is there any code path, including admin tools, migrations, seeds, jobs and debug code, that changes critical data without the intended controls and an audit record?
 
 ## A05 — Cryptography, PKI & Identity

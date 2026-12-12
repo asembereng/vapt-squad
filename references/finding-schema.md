@@ -24,7 +24,10 @@ owner: Backend lead
 window: 0-7              # 0-7 | 0-30 | 30-90 | 90+ | next-release
 standards: [ASVS 4.0.3 V4.1.3, ASVS V4.2.1, ISO 27001 A.5.15]
 stack: django
+location: [workflow/views.py:142]   # optional but recommended for code findings: path:line relative to the target
+attack: []               # optional ATT&CK override; otherwise derived from the CWE crosswalk
 prior: none              # prior finding id if this is a repeat, else none
+fix_status: none         # set by fix_review.py: none | proposed | reviewed-pass | reviewed-fail | merged
 ---
 
 ## Summary
@@ -46,6 +49,8 @@ Validator notes: who reproduced it, how, result. Any dissent and how it was reso
 ```
 
 French headings (`Résumé`, `Impact`, `Preuves et reproduction`, `Recommandation`, `Validation`) are also accepted by the scripts, but write findings in English when possible.
+
+A JSON Schema of the exported finding is in `schemas/finding.schema.json`; `export_findings.py` validates against it.
 
 ## Rules the validator script enforces
 

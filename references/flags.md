@@ -14,7 +14,12 @@ Flags can come from the command line, from a config file (`--config engagement.y
 | Flag | Values | Default | Meaning |
 |---|---|---|---|
 | `--target` | path(s) or URL(s), comma-separated | required | What is assessed. Paths are source code; URLs are hosted targets. |
-| `--mode` | `local`, `hosted`, `hybrid` | `local` | `local`: build and test a copy from source. `hosted`: test approved running systems. `hybrid`: both. |
+| `--mode` | `local`, `hosted`, `hybrid`, `diff` | `local` | `local`: build and test a copy from source. `hosted`: test approved running systems. `hybrid`: both. `diff`: review only the change since `--base` (CI / pull requests). |
+| `--base` | git ref | none | Required with `--mode diff`, e.g. `origin/main`. |
+| `--allowed-hosts` | hosts, `*.domains`, CIDRs | none | Hosted targets the scope gate lets through (hosted/hybrid only). |
+| `--prod-hosts` | hosts | none | Production hosts: never actively tested; read-only only with `--prod readonly`. |
+| `--lab-networks` | CIDRs | `127.0.0.0/8,::1/128,172.16.0.0/12` | Networks local testing may reach. Add a range only if it is an isolated lab. |
+| `--end-date` | YYYY-MM-DD | none | Last authorised day; the gate refuses actions after it. |
 | `--auth-ref` | text | none | Reference of the written approval for hosted targets (letter, contract clause, email ID). Required for `hosted`/`hybrid`. |
 | `--prod` | `none`, `readonly` | `none` | Whether read-only evidence collection from production is allowed. |
 | `--data-residency` | `cloud`, `local-model`, `redact` | none (must be set for client code) | Where client material may be processed. |
@@ -55,6 +60,12 @@ Flags can come from the command line, from a config file (`--config engagement.y
 | `--resume` | flag | Continue from `assessment/board.md`. |
 | `--dry-run` | flag | Produce the plan only: roster, task cards, coverage matrix, tool gaps. No testing. |
 
+### Fixes and CI
+| Flag | Values | Default |
+|---|---|---|
+| `--fix` | flag | off; lets agents propose patches reviewed by `fix_review.py` (references/fixing.md) |
+| `--fail-on` | `critical`, `high`, `medium`, `low`, `none` | `high` in diff mode, else `none`; threshold for `gate.py` |
+
 ### Output
 | Flag | Values | Default |
 |---|---|---|
@@ -88,6 +99,9 @@ A00 may add an agent below its depth when the stack needs it (e.g. A06 whenever 
 | "anonymise what goes to the cloud" | `--data-residency redact` |
 | "check if last time's issues are fixed" | `--retest <register>` |
 | "just show me the plan" | `--dry-run` |
+| "check this pull request / branch" | `--mode diff --base <ref>` |
+| "and suggest the fixes / give us patches" | `--fix` |
+| "the test window ends on …" | `--end-date` |
 
 ## 4. Best-practice checks
 
@@ -102,6 +116,8 @@ Preflight applies these rules. They encode practice from OWASP WSTG/ASVS, PTES, 
 | S4 | `--owner client` or `third-party` without `--auth-ref` | Even local testing of someone else's code needs their consent. |
 | S5 | `--data-residency local-model` while the configured engine/model is a known cloud CLI | Client material would leave the approved environment. |
 | S6 | No target, or target path does not exist | Nothing to assess. |
+| S7 | `--mode diff` without `--base`, or the target is not a git repository | There is no change to review. |
+| S8 | `--end-date` in the past or malformed | The authorisation window has closed. |
 
 ### WARN: needs explicit confirmation
 | ID | Rule | Why |
@@ -114,6 +130,10 @@ Preflight applies these rules. They encode practice from OWASP WSTG/ASVS, PTES, 
 | W6 | Key security tools missing for the detected stack | Those checks become coverage gaps; install them or accept the gaps. |
 | W7 | `--validation two-key` at depth `assurance` | Assurance normally needs `strict`. |
 | W8 | Profile chosen differs from the one suggested by detection | Severity calibration depends on the profile; confirm it is intentional. |
+| W9 | Hosted/hybrid without `--allowed-hosts` or URL targets | The scope gate will block every remote host. |
+| W10 | Hosted/hybrid without `--end-date` | Testing should stop when the authorisation ends. |
+| W11 | `--fix` on code we do not own | The client may not want proposed patches. |
+| W12 | `--lab-networks` set | Confirm the ranges are an isolated lab, not an office or client network. |
 
 ### NOTICE: informational
 - Standards added automatically by the profile.

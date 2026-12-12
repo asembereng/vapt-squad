@@ -1,0 +1,65 @@
+# vapt-squad pull-request security review (diff mode) for GitHub Actions.
+# Copy to .github/workflows/vapt-squad.yml in the repository to protect.
+# Secrets needed: ANTHROPIC_API_KEY (or switch to Codex/Gemini below), VAPT_SQUAD_TOKEN (read access
+# to the private vapt-squad repo). Check the CLI flags against your CLI version before relying on it.
+name: vapt-squad security review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+jobs:
+  vapt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/checkout@v4
+        with:
+          repository: asembereng/vapt-squad
+          token: ${{ secrets.VAPT_SQUAD_TOKEN }}
+          path: .claude/skills/vapt-squad
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Install scanners and report libraries
+        run: pip install semgrep bandit pip-audit python-docx openpyxl cvss jsonschema
+      - name: Preflight and workspace
+        run: |
+          S=.claude/skills/vapt-squad/scripts
+          python $S/preflight.py --target . --mode diff --base origin/${{ github.base_ref }} \
+            --depth quick --engine single --fail-on high --lang en --format md --out ci-vapt/assessment || [ $? -eq 1 ]
+          python $S/init_workspace.py --workspace ci-vapt
+          python $S/diff_scope.py --workspace ci-vapt
+          python $S/run_scanners.py --workspace ci-vapt --skip codeql
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Run vapt-squad on the change
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          VAPT_WORKSPACE: ${{ github.workspace }}/ci-vapt
+        run: |
+          claude -p "Use the vapt-squad skill. The workspace ci-vapt/assessment is already initialised for --mode diff; \
+          read assessment/diff-scope.md and assessment/diff.patch, triage assessment/scans/, review the changed code, \
+          write findings, then run validate_findings.py and export_findings.py. Do not contact any network host." \
+          --permission-mode acceptEdits --allowedTools "Bash,Read,Write,Edit,Glob,Grep"
+          # Codex alternative:  codex exec "<same prompt>"
+          # Gemini alternative: gemini -p "<same prompt>"
+      - name: Export and gate
+        id: gate
+        run: |
+          S=.claude/skills/vapt-squad/scripts
+          python $S/export_findings.py --workspace ci-vapt --include-draft --target-root "$PWD"
+          python $S/gate.py --workspace ci-vapt
+      - name: Upload SARIF to code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: ci-vapt/assessment/final/findings.sarif
+          category: vapt-squad
+      - name: Comment on the pull request
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file ci-vapt/assessment/final/pr-comment.md

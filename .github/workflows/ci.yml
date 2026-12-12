@@ -1,0 +1,25 @@
+name: tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.11", "3.12"]
+        extras: ["minimal", "full"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ matrix.python }}" }
+      - name: Optional packages and scanners
+        if: matrix.extras == 'full'
+        run: pip install python-docx openpyxl cvss jsonschema pyyaml bandit semgrep
+      - name: Syntax check
+        run: python -m py_compile scripts/*.py scripts/hooks/*.py tests/*.py
+      - name: Tests
+        run: python -m unittest discover -s tests -v

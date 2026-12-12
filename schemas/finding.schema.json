@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/asembereng/vapt-squad/schemas/finding.schema.json",
+  "title": "vapt-squad finding",
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "status",
+    "reporter",
+    "validators",
+    "component",
+    "category",
+    "cwe",
+    "nature",
+    "confidence",
+    "cvss_vector",
+    "cvss_score",
+    "impact",
+    "priority",
+    "detected",
+    "effort",
+    "owner",
+    "window",
+    "standards",
+    "sections"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^F-\\d{3,4}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 5
+    },
+    "status": {
+      "enum": [
+        "Draft",
+        "Validated",
+        "Disputed",
+        "Rejected",
+        "Accepted-Risk",
+        "Fixed"
+      ]
+    },
+    "reporter": {
+      "type": "string",
+      "pattern": "^A\\d{2}$"
+    },
+    "validators": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^A\\d{2}$"
+      },
+      "uniqueItems": true
+    },
+    "component": {
+      "type": "string"
+    },
+    "location": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "path/to/file:line, relative to the target root"
+    },
+    "category": {
+      "type": "string"
+    },
+    "cwe": {
+      "type": "string",
+      "pattern": "CWE-\\d+"
+    },
+    "nature": {
+      "enum": [
+        "vulnerability",
+        "exploitation"
+      ]
+    },
+    "confidence": {
+      "enum": [
+        "confirmed",
+        "probable",
+        "suspected"
+      ]
+    },
+    "cvss_vector": {
+      "type": "string",
+      "pattern": "^CVSS:4\\.0/"
+    },
+    "cvss_score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10
+    },
+    "impact": {
+      "enum": [
+        "MI0",
+        "MI1",
+        "MI2",
+        "MI3",
+        "MI4"
+      ]
+    },
+    "priority": {
+      "enum": [
+        "Critical-Silent",
+        "Critical",
+        "High",
+        "Medium",
+        "Low",
+        "Info"
+      ]
+    },
+    "priority_override": {
+      "type": "string"
+    },
+    "detected": {
+      "enum": [
+        "yes",
+        "no",
+        "partial"
+      ]
+    },
+    "effort": {
+      "enum": [
+        "S",
+        "M",
+        "L"
+      ]
+    },
+    "owner": {
+      "type": "string"
+    },
+    "window": {
+      "enum": [
+        "0-7",
+        "0-30",
+        "30-90",
+        "90+",
+        "next-release"
+      ]
+    },
+    "standards": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "attack": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^T\\d{4}"
+      }
+    },
+    "stack": {
+      "type": "string"
+    },
+    "prior": {
+      "type": "string"
+    },
+    "fix_status": {
+      "enum": [
+        "none",
+        "proposed",
+        "reviewed-pass",
+        "reviewed-fail",
+        "merged"
+      ]
+    },
+    "sections": {
+      "type": "object",
+      "required": [
+        "summary",
+        "impact",
+        "evidence",
+        "recommendation"
+      ],
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "impact": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recommendation": {
+          "type": "object",
+          "required": [
+            "fix"
+          ],
+          "properties": {
+            "fix": {
+              "type": "string",
+              "minLength": 1
+            },
+            "workaround": {
+              "type": "string"
+            },
+            "verification": {
+              "type": "string"
+            }
+          }
+        },
+        "validation": {
+          "type": "string"
+        }
+      }
+    },
+    "crosswalk": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": true
+}

@@ -14,11 +14,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import load_findings, sort_findings, split_recommendation  # noqa: E402
+from _common import crosswalk, load_findings, sort_findings, split_recommendation  # noqa: E402
 
 COLUMNS = ["ID", "Title", "Priority", "Impact", "CVSS", "CVSS vector", "Status", "Nature", "Confidence",
            "Detected", "Component", "Category", "CWE", "Owner", "Effort", "Window", "Standards",
-           "Reporter", "Validators", "Stack", "Prior", "Fix", "Workaround", "Retest criteria"]
+           "Reporter", "Validators", "Stack", "Prior", "Fix", "Workaround", "Retest criteria",
+           "OWASP 2021*", "ASVS*", "ISO 27001:2022*", "PCI DSS 4.0*", "MITRE ATT&CK*"]
 
 FILL = {"Critical-Silent": "7A0000", "Critical": "C00000", "High": "E36C09", "Medium": "F2C200",
         "Low": "6AA84F", "Info": "A6A6A6"}
@@ -34,6 +35,7 @@ def rows_for(findings):
     for f in findings:
         m = f["meta"]
         rec = split_recommendation(f["sections"].get("recommendation", ""))
+        cw = crosswalk(m.get("cwe"))
         rows.append([
             m.get("id", ""), m.get("title", ""), m.get("priority", ""), m.get("impact", ""), m.get("cvss_score", ""),
             m.get("cvss_vector", ""), m.get("status", ""), m.get("nature", ""), m.get("confidence", ""),
@@ -41,6 +43,8 @@ def rows_for(findings):
             m.get("owner", ""), m.get("effort", ""), m.get("window", ""), "; ".join(m.get("standards") or []),
             m.get("reporter", ""), ", ".join(m.get("validators") or []), m.get("stack", ""), m.get("prior", ""),
             one_line(rec["fix"]), one_line(rec["workaround"]), one_line(rec["verification"]),
+            "; ".join(cw["owasp2021"]), "; ".join(cw["asvs"]), "; ".join(cw["iso27001_2022"]),
+            "; ".join(cw["pci_dss_4"]), "; ".join(m.get("attack") or cw["attack"]),
         ])
     return rows
 
@@ -60,7 +64,7 @@ def main() -> int:
         w = csv.writer(fh)
         w.writerow(COLUMNS)
         w.writerows(rows)
-    print(f"register.csv: {len(rows)} finding(s)")
+    print(f"register.csv: {len(rows)} finding(s) (* columns: indicative mapping from CWE, see assets/data/cwe-crosswalk.json)")
     try:
         from openpyxl import Workbook
         from openpyxl.styles import Alignment, Font, PatternFill

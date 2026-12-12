@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/asembereng/vapt-squad/schemas/engagement.schema.json",
+  "title": "vapt-squad engagement (written by preflight.py)",
+  "type": "object",
+  "required": [
+    "mode",
+    "profile",
+    "depth",
+    "roster",
+    "stacks",
+    "targets",
+    "lang",
+    "validation",
+    "engine",
+    "checks"
+  ],
+  "properties": {
+    "mode": {
+      "enum": [
+        "local",
+        "hosted",
+        "hybrid",
+        "diff"
+      ]
+    },
+    "auth_ref": {
+      "type": "string"
+    },
+    "prod": {
+      "enum": [
+        "none",
+        "readonly"
+      ]
+    },
+    "end_date": {
+      "type": "string"
+    },
+    "allowed_hosts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "prod_hosts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "lab_networks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "out_of_scope": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "data_residency": {
+      "enum": [
+        "cloud",
+        "local-model",
+        "redact",
+        null
+      ]
+    },
+    "owner": {
+      "enum": [
+        "ours",
+        "client",
+        "third-party"
+      ]
+    },
+    "profile": {
+      "enum": [
+        "gov-critical",
+        "gov-finance",
+        "fintech",
+        "health",
+        "ngo-donor",
+        "enterprise",
+        "saas",
+        "web-commerce",
+        "generic"
+      ]
+    },
+    "depth": {
+      "enum": [
+        "quick",
+        "standard",
+        "deep",
+        "assurance"
+      ]
+    },
+    "roster": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^A\\d{2}$"
+      }
+    },
+    "stacks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "targets": {
+      "type": "object",
+      "required": [
+        "local",
+        "urls"
+      ]
+    },
+    "lang": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "en",
+          "fr"
+        ]
+      }
+    },
+    "validation": {
+      "enum": [
+        "two-key",
+        "strict"
+      ]
+    },
+    "engine": {
+      "enum": [
+        "native",
+        "multi-session",
+        "single"
+      ]
+    },
+    "fail_on": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "none"
+      ]
+    },
+    "fix": {
+      "type": "boolean"
+    },
+    "checks": {
+      "type": "object",
+      "required": [
+        "stop",
+        "warn",
+        "notice"
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "mode": {
+        "enum": [
+          "hosted",
+          "hybrid"
+        ]
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "auth_ref": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "additionalProperties": true
+}

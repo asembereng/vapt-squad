@@ -187,7 +187,14 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config")
     ap.add_argument("--target")
-    ap.add_argument("--mode", choices=["local", "hosted", "hybrid"])
+    ap.add_argument("--mode", choices=["local", "hosted", "hybrid", "diff"])
+    ap.add_argument("--base", help="git ref to diff against in --mode diff (e.g. origin/main)")
+    ap.add_argument("--end-date", help="last day of the authorised testing window, YYYY-MM-DD")
+    ap.add_argument("--allowed-hosts", help="hosted targets in scope: hosts, *.domains or CIDRs")
+    ap.add_argument("--prod-hosts", help="production hosts: never actively tested")
+    ap.add_argument("--lab-networks", help="isolated lab CIDRs local testing may reach (default 127.0.0.0/8,::1/128,172.16.0.0/12)")
+    ap.add_argument("--fix", action="store_true", help="let agents propose fix patches (local copy only)")
+    ap.add_argument("--fail-on", choices=["critical", "high", "medium", "low", "none"], help="CI gate threshold")
     ap.add_argument("--auth-ref")
     ap.add_argument("--prod")
     ap.add_argument("--data-residency", choices=["cloud", "local-model", "redact"])
@@ -264,6 +271,32 @@ def main() -> int:
         stops.append(("S5", f"--data-residency local-model but --model '{model}' looks like a cloud service.",
                       "Run on a self-hosted model (e.g. --model ollama:<name>) or change the residency decision with the client."))
 
+    if mode == "diff":
+        if not get("base"):
+            stops.append(("S7", "--mode diff without --base.", "Give the git ref to compare with, e.g. --base origin/main."))
+        elif local_paths and not (local_paths[0] / ".git").exists() and not any((p / ".git").exists() for p in local_paths[0].parents):
+            stops.append(("S7", "--mode diff but the target is not a git repository.", "Point --target at a git checkout."))
+        if urls:
+            stops.append(("S3", "--mode diff with URL targets.", "Diff mode reviews code changes only; remove the URLs."))
+    allowed_hosts = split_list(get("allowed_hosts"))
+    if mode in ("hosted", "hybrid") and not (allowed_hosts or urls):
+        warns.append(("W9", f"--mode {mode} but no --allowed-hosts and no URL targets.",
+                      "The scope gate will block every remote host until you list the approved ones."))
+    end_date = get("end_date")
+    if end_date:
+        try:
+            if dt.date.fromisoformat(str(end_date)) < dt.date.today():
+                stops.append(("S8", f"Engagement end date {end_date} is in the past.", "Renew the authorisation and set a new --end-date."))
+        except ValueError:
+            stops.append(("S8", f"--end-date '{end_date}' is not YYYY-MM-DD.", "Use the format 2027-01-31."))
+    elif mode in ("hosted", "hybrid"):
+        warns.append(("W10", "Hosted testing without --end-date.", "Set the last authorised day so the gate stops testing after it."))
+    if get("lab_networks"):
+        warns.append(("W12", f"--lab-networks {get('lab_networks')}.",
+                      "Confirm these ranges are an isolated lab, not an office or client network."))
+    if get("fix") and owner != "ours":
+        warns.append(("W11", "--fix on code you do not own.", "Patches stay in the local copy; confirm the client wants proposed patches."))
+
     # --- stacks and profile
     if get("stack") and str(get("stack")) != "auto":
         stacks = [s for s in split_list(get("stack")) if s in STACKS]
@@ -279,7 +312,7 @@ def main() -> int:
     if not get("profile"):
         notices.append(f"Profile not given: suggested '{suggested}' from code signals. Confirm with the user before Phase 1.")
 
-    depth = get("depth") or PROFILE_DEFAULTS[profile]["depth"]
+    depth = get("depth") or ("quick" if mode == "diff" else PROFILE_DEFAULTS[profile]["depth"])
     validation = get("validation") or ("strict" if depth == "assurance" else "two-key")
     engine = get("engine") or "native"
     cross = split_list(get("cross_model"))
@@ -287,7 +320,7 @@ def main() -> int:
     langs = [l for l in split_list(get("lang") or "en") if l in ("en", "fr")] or ["en"]
 
     # --- WARN rules
-    if depth == "quick" and profile in CRITICAL_PROFILES:
+    if depth == "quick" and profile in CRITICAL_PROFILES and mode != "diff":
         warns.append(("W1", f"--depth quick on profile {profile}.",
                       "Business-logic and authorization depth will be skipped; use standard or deeper for these systems."))
     if engine == "single" and not cross:
@@ -342,7 +375,11 @@ def main() -> int:
         "created_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "client": get("client") or "",
         "targets": {"local": [str(p) for p in local_paths], "urls": urls},
-        "mode": mode, "auth_ref": auth_ref or "", "prod": prod,
+        "mode": mode, "base": get("base") or "", "auth_ref": auth_ref or "", "prod": prod,
+        "end_date": str(end_date) if end_date else "", "allowed_hosts": allowed_hosts,
+        "prod_hosts": split_list(get("prod_hosts")), "fix": bool(get("fix")),
+        "lab_networks": split_list(get("lab_networks")) or ["127.0.0.0/8", "::1/128", "172.16.0.0/12"],
+        "fail_on": get("fail_on") or ("high" if mode == "diff" else "none"),
         "data_residency": residency, "owner": owner,
         "out_of_scope": split_list(get("out_of_scope")),
         "profile": profile, "profile_suggested": suggested, "annex": annex,
@@ -366,10 +403,12 @@ def main() -> int:
 
     lines = ["# Preflight report", "", f"Generated {engagement['created_utc']}", ""]
     lines += ["| Setting | Value |", "|---|---|"]
-    for k in ["client", "mode", "owner", "data_residency", "profile", "annex", "depth", "engine", "model",
-              "validation", "brand"]:
+    for k in ["client", "mode", "base", "owner", "data_residency", "profile", "annex", "depth", "engine", "model",
+              "validation", "end_date", "fix", "fail_on", "brand"]:
         lines.append(f"| {k} | {engagement[k] if engagement[k] not in (None, '') else '—'} |")
     lines.append(f"| targets | {', '.join(engagement['targets']['local'] + urls) or '—'} |")
+    lines.append(f"| allowed hosts | {', '.join(allowed_hosts) or '—'} |")
+    lines.append(f"| production hosts | {', '.join(engagement['prod_hosts']) or '—'} |")
     lines.append(f"| stacks | {', '.join(stacks) or '—'} |")
     lines.append(f"| roster | {', '.join(roster)} |")
     lines.append(f"| languages | {', '.join(langs)} |")

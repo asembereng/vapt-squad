@@ -1,0 +1,19 @@
+# CI / pull-request mode (`--mode diff`)
+
+A fast security review of a code change, for every pull request, alongside full engagements.
+
+```bash
+python scripts/preflight.py --target . --mode diff --base origin/main --out ci-vapt/assessment
+python scripts/init_workspace.py --workspace ci-vapt
+python scripts/diff_scope.py --workspace ci-vapt          # diff-scope.md + diff.patch
+python scripts/run_scanners.py --workspace ci-vapt --skip codeql
+# agent reviews the change (single engine, quick depth by default)
+python scripts/export_findings.py --workspace ci-vapt --include-draft --target-root "$PWD"
+python scripts/gate.py --workspace ci-vapt               # exit 1 blocks the merge
+```
+
+Defaults in diff mode: depth `quick`, `fail_on: high`, no network targets (local code only; URL targets stop preflight). `diff_scope.py` lists changed files with security-sensitive areas first (authentication, authorization, money/results data, crypto, configuration, migrations, dependencies, CI files, parsers, admin jobs). Agents review the change **and** the unchanged code it relies on.
+
+`gate.py` writes `final/pr-comment.md` and fails when an open finding is at or above the threshold. `Fixed`, `Rejected` and `Accepted-Risk` findings never block. Findings go to GitHub code scanning through `findings.sarif`, whose `security-severity` reflects our priority, so a CVSS-7 finding we rate Critical for mission impact also shows as critical there.
+
+A ready workflow is in `assets/ci/github-actions-vapt.yml` (Claude Code; Codex and Gemini lines included). It needs an API key secret and read access to the vapt-squad repository. Diff mode is a gate, not an assessment: it does not replace a periodic `deep` engagement.

@@ -67,7 +67,7 @@ def main() -> int:
     eng = load_engagement(ws)
     base = ws / "assessment"
     for d in ["threat-model", "inventory", "findings", "evidence", "agent-reports", "sessions",
-              "00-sealed", "final", "redacted"]:
+              "00-sealed", "final", "redacted", "scans", "rules", "patches", "fix-reviews"]:
         (base / d).mkdir(parents=True, exist_ok=True)
 
     created = []

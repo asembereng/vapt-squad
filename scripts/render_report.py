@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import (IMPACTS, PRIORITIES, load_engagement, load_findings, parse_finding,  # noqa: E402
+from _common import (IMPACTS, crosswalk, PRIORITIES, load_engagement, load_findings, parse_finding,  # noqa: E402
                      sort_findings, split_recommendation)
 
 L = {
@@ -48,6 +48,9 @@ L = {
         "criteria": "Retest criteria", "result": "Result (pass/fail, date, tester)",
         "nature_v": {"vulnerability": "Vulnerability (could be exploited)", "exploitation": "Evidence of exploitation"},
         "heat_note": "Rows: priority. Columns: mission impact (MI4 = core outcome integrity).",
+        "framework": "Framework", "declared": "Controls cited by the assessors",
+        "indicative": "Indicative mapping from each finding's CWE",
+        "indicative_note": "Derived automatically from a fixed CWE crosswalk at control-family level. It orients audit work; it does not certify compliance.",
     },
     "fr": {
         "classification": "CONFIDENTIEL – {client} – Diffusion restreinte",
@@ -73,6 +76,9 @@ L = {
         "criteria": "Critères de contre-test", "result": "Résultat (conforme/non conforme, date, testeur)",
         "nature_v": {"vulnerability": "Vulnérabilité (exploitation possible)", "exploitation": "Preuve d'exploitation (avérée)"},
         "heat_note": "Lignes : priorité. Colonnes : impact sur la mission (MI4 = intégrité du résultat principal).",
+        "framework": "Référentiel", "declared": "Exigences citées par les évaluateurs",
+        "indicative": "Correspondance indicative à partir du CWE de chaque constat",
+        "indicative_note": "Établie automatiquement à partir d'une table de correspondance CWE au niveau des familles de contrôles. Elle oriente le travail d'audit ; elle ne vaut pas certification de conformité.",
     },
 }
 PRIO_FR = {"Critical-Silent": "Critique – Silencieuse", "Critical": "Critique", "High": "Élevée", "Medium": "Moyenne",
@@ -223,7 +229,20 @@ def build_placeholders(ws: Path, eng: dict, findings: list[dict], lang: str) -> 
             continue
         for s in f["meta"].get("standards") or []:
             comp.setdefault(s, []).append(f["meta"].get("id"))
-    ph["COMPLIANCE_MAP"] = table([t["control"], t["failing"]], [[k, ", ".join(v)] for k, v in sorted(comp.items())]) or t["none"]
+    declared = table([t["control"], t["failing"]], [[k, ", ".join(v)] for k, v in sorted(comp.items())]) or t["none"]
+    xw = {}
+    for f in findings:
+        if f["meta"].get("status") == "Rejected":
+            continue
+        cw = crosswalk(f["meta"].get("cwe"))
+        if f["meta"].get("attack"):
+            cw["attack"] = f["meta"]["attack"] if isinstance(f["meta"]["attack"], list) else [f["meta"]["attack"]]
+        for fw, label in (("owasp2021", "OWASP Top 10 2021"), ("asvs", "ASVS 4.0.3"), ("iso27001_2022", "ISO/IEC 27001:2022"),
+                          ("pci_dss_4", "PCI DSS 4.0"), ("attack", "MITRE ATT&CK")):
+            for ctl in cw[fw]:
+                xw.setdefault((label, ctl), []).append(f["meta"].get("id"))
+    ind = table([t["framework"], t["control"], t["failing"]], [[k[0], k[1], ", ".join(v)] for k, v in sorted(xw.items())])
+    ph["COMPLIANCE_MAP"] = f"**{t['declared']}**\n\n{declared}" + (f"\n\n**{t['indicative']}**\n\n{ind}\n\n*{t['indicative_note']}*" if ind else "")
 
     # coverage
     cs_path = ws / "assessment" / "final" / "coverage-summary.json"

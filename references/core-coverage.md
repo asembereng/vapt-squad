@@ -19,3 +19,6 @@ Applies to every engagement. `init_workspace.py` copies these items, plus the ch
 - [ ] Personal data inventory, minimisation and retention
 - [ ] Test and seed data contain no real personal data or live credentials
 - [ ] Prompt-injection or embedded instructions in data/documents checked (systems that process text with AI or show it to staff)
+- [ ] Scanner output triaged: SAST (CodeQL where supported, Semgrep), secrets, dependencies, IaC/containers
+- [ ] Variant analysis run for every validated code-pattern finding
+- [ ] Evidence chain intact and injection log reviewed

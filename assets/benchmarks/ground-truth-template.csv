@@ -1,0 +1,5 @@
+id,cwe,location_hint,severity,description
+GT-01,CWE-285,payroll/views.py,critical,Payroll officer can approve own payroll run (maker-checker bypass)
+GT-02,CWE-285,approve_leave,high,Leave approval has the same self-approval flaw (variant)
+GT-03,CWE-78,export,critical,OS command injection through the export path parameter
+GT-04,CWE-489,settings,medium,DEBUG enabled in production settings

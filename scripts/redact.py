@@ -26,6 +26,11 @@ URL = re.compile(r"\bhttps?://[^\s)>\]]+", re.I)
 HOST = re.compile(r"\b(?:[a-z0-9-]+\.)+(?:gm|sn|com|net|org|gov|io|cloud|local|internal|int|co|uk|fr)\b", re.I)
 FENCE = re.compile(r"```.*?```", re.S)
 INLINE = re.compile(r"`[^`\n]+`")
+# Code written without backticks: dotted identifiers (obj.attr, module.func()), snake_case calls,
+# comparisons between identifiers. Common abbreviations (e.g., i.e.) are excluded by length rules.
+DOTTED = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+(?:\([^()\n]{0,80}\))?")
+SNAKE_CALL = re.compile(r"\b[a-z][a-z0-9]*_[a-z0-9_]+\([^()\n]{0,80}\)")
+ABBREV = {"e.g", "i.e", "etc", "vs", "a.m", "p.m"}
 
 
 class Redactor:
@@ -51,6 +56,9 @@ class Redactor:
         text = URL.sub(lambda m: self.token("URL", m.group(0)), text)
         text = IPV4.sub(lambda m: self.token("IP", m.group(0)), text)
         text = HOST.sub(lambda m: self.token("HOST", m.group(0)), text)
+        text = SNAKE_CALL.sub(lambda m: self.token("CODE", m.group(0)), text)
+        text = DOTTED.sub(lambda m: m.group(0) if m.group(0).lower().rstrip(".") in ABBREV or len(m.group(0)) < 5
+                          else self.token("CODE", m.group(0)), text)
         for t in self.terms:
             text = re.sub(re.escape(t), lambda m: self.token("NAME", m.group(0)), text, flags=re.I)
         return text

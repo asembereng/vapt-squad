@@ -2,8 +2,13 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
+
+# Keep scanners offline-safe: no version checks or metrics calls that hang on air-gapped machines.
+os.environ.setdefault("SEMGREP_ENABLE_VERSION_CHECK", "0")
+os.environ.setdefault("SEMGREP_SEND_METRICS", "off")
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 REFS = SKILL_DIR / "references"
@@ -184,3 +189,31 @@ def sort_findings(findings: list[dict]) -> list[dict]:
         m = f["meta"]
         return (PRIORITY_RANK.get(m.get("priority"), 99), -score_float(m.get("cvss_score")), m.get("id", ""))
     return sorted(findings, key=key)
+
+
+_CROSSWALK = None
+
+
+def crosswalk(cwe_field) -> dict:
+    """Indicative OWASP / ASVS / ISO 27001 / PCI DSS / ATT&CK mapping for a finding's CWE(s)."""
+    global _CROSSWALK
+    if _CROSSWALK is None:
+        p = ASSETS / "data" / "cwe-crosswalk.json"
+        _CROSSWALK = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"families": {}, "cwe": {}}
+    out = {"owasp2021": [], "asvs": [], "iso27001_2022": [], "pci_dss_4": [], "attack": [], "unmapped": []}
+    ids = re.findall(r"CWE-\d+", str(cwe_field or ""), re.I)
+    for cid in ids:
+        cid = cid.upper()
+        entry = _CROSSWALK["cwe"].get(cid)
+        if not entry:
+            out["unmapped"].append(cid)
+            continue
+        fam = _CROSSWALK["families"][entry["family"]]
+        for k in ("owasp2021", "asvs"):
+            if fam[k] not in out[k]:
+                out[k].append(fam[k])
+        for k in ("iso27001_2022", "pci_dss_4", "attack"):
+            for v in fam[k]:
+                if v not in out[k]:
+                    out[k].append(v)
+    return out

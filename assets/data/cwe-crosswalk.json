@@ -1,0 +1,690 @@
+{
+ "_note": "Indicative mapping at control-family level, for orientation in reports. It does not certify compliance; auditors must confirm applicability. ISO/IEC 27001:2022 Annex A, PCI DSS v4.0, OWASP Top 10 2021, ASVS 4.0.3 chapters, MITRE ATT&CK Enterprise.",
+ "families": {
+  "injection": {
+   "owasp2021": "A03 Injection",
+   "asvs": "V5 Validation, Sanitization and Encoding",
+   "iso27001_2022": [
+    "A.8.28 Secure coding",
+    "A.8.26 Application security requirements"
+   ],
+   "pci_dss_4": [
+    "6.2.4"
+   ],
+   "attack": [
+    "T1190 Exploit Public-Facing Application",
+    "T1059 Command and Scripting Interpreter"
+   ]
+  },
+  "xss": {
+   "owasp2021": "A03 Injection",
+   "asvs": "V5 Validation, Sanitization and Encoding",
+   "iso27001_2022": [
+    "A.8.28 Secure coding"
+   ],
+   "pci_dss_4": [
+    "6.2.4"
+   ],
+   "attack": [
+    "T1189 Drive-by Compromise",
+    "T1185 Browser Session Hijacking"
+   ]
+  },
+  "file": {
+   "owasp2021": "A01 Broken Access Control",
+   "asvs": "V12 Files and Resources",
+   "iso27001_2022": [
+    "A.8.28 Secure coding",
+    "A.8.3 Information access restriction"
+   ],
+   "pci_dss_4": [
+    "6.2.4"
+   ],
+   "attack": [
+    "T1190 Exploit Public-Facing Application",
+    "T1505.003 Web Shell",
+    "T1083 File and Directory Discovery"
+   ]
+  },
+  "ssrf": {
+   "owasp2021": "A10 Server-Side Request Forgery",
+   "asvs": "V12 Files and Resources",
+   "iso27001_2022": [
+    "A.8.28 Secure coding",
+    "A.8.20 Networks security"
+   ],
+   "pci_dss_4": [
+    "6.2.4"
+   ],
+   "attack": [
+    "T1190 Exploit Public-Facing Application",
+    "T1552.005 Cloud Instance Metadata API"
+   ]
+  },
+  "deser": {
+   "owasp2021": "A08 Software and Data Integrity Failures",
+   "asvs": "V5 Validation, Sanitization and Encoding",
+   "iso27001_2022": [
+    "A.8.28 Secure coding"
+   ],
+   "pci_dss_4": [
+    "6.2.4"
+   ],
+   "attack": [
+    "T1190 Exploit Public-Facing Application",
+    "T1059 Command and Scripting Interpreter"
+   ]
+  },
+  "access": {
+   "owasp2021": "A01 Broken Access Control",
+   "asvs": "V4 Access Control",
+   "iso27001_2022": [
+    "A.5.15 Access control",
+    "A.8.3 Information access restriction",
+    "A.8.2 Privileged access rights"
+   ],
+   "pci_dss_4": [
+    "7.2",
+    "6.2.4"
+   ],
+   "attack": [
+    "T1068 Exploitation for Privilege Escalation",
+    "T1213 Data from Information Repositories",
+    "T1565 Data Manipulation"
+   ]
+  },
+  "csrf": {
+   "owasp2021": "A01 Broken Access Control",
+   "asvs": "V4 Access Control",
+   "iso27001_2022": [
+    "A.8.28 Secure coding"
+   ],
+   "pci_dss_4": [
+    "6.2.4"
+   ],
+   "attack": [
+    "T1185 Browser Session Hijacking"
+   ]
+  },
+  "authn": {
+   "owasp2021": "A07 Identification and Authentication Failures",
+   "asvs": "V2 Authentication",
+   "iso27001_2022": [
+    "A.8.5 Secure authentication",
+    "A.5.17 Authentication information"
+   ],
+   "pci_dss_4": [
+    "8.3",
+    "8.4"
+   ],
+   "attack": [
+    "T1078 Valid Accounts",
+    "T1110 Brute Force"
+   ]
+  },
+  "session": {
+   "owasp2021": "A07 Identification and Authentication Failures",
+   "asvs": "V3 Session Management",
+   "iso27001_2022": [
+    "A.8.5 Secure authentication"
+   ],
+   "pci_dss_4": [
+    "8.2.8",
+    "6.2.4"
+   ],
+   "attack": [
+    "T1539 Steal Web Session Cookie",
+    "T1550 Use Alternate Authentication Material"
+   ]
+  },
+  "secrets": {
+   "owasp2021": "A07 Identification and Authentication Failures",
+   "asvs": "V6 Stored Cryptography",
+   "iso27001_2022": [
+    "A.5.17 Authentication information",
+    "A.8.4 Access to source code"
+   ],
+   "pci_dss_4": [
+    "8.3.2",
+    "8.6.2"
+   ],
+   "attack": [
+    "T1552 Unsecured Credentials",
+    "T1078 Valid Accounts"
+   ]
+  },
+  "crypto": {
+   "owasp2021": "A02 Cryptographic Failures",
+   "asvs": "V6 Stored Cryptography",
+   "iso27001_2022": [
+    "A.8.24 Use of cryptography"
+   ],
+   "pci_dss_4": [
+    "3.5",
+    "3.6"
+   ],
+   "attack": [
+    "T1552 Unsecured Credentials",
+    "T1606 Forge Web Credentials"
+   ]
+  },
+  "transport": {
+   "owasp2021": "A02 Cryptographic Failures",
+   "asvs": "V9 Communication",
+   "iso27001_2022": [
+    "A.8.24 Use of cryptography",
+    "A.8.20 Networks security"
+   ],
+   "pci_dss_4": [
+    "4.2.1"
+   ],
+   "attack": [
+    "T1557 Adversary-in-the-Middle",
+    "T1040 Network Sniffing"
+   ]
+  },
+  "integrity": {
+   "owasp2021": "A08 Software and Data Integrity Failures",
+   "asvs": "V10 Malicious Code",
+   "iso27001_2022": [
+    "A.8.28 Secure coding",
+    "A.5.21 Managing information security in the ICT supply chain"
+   ],
+   "pci_dss_4": [
+    "6.3.2",
+    "6.4.3"
+   ],
+   "attack": [
+    "T1195 Supply Chain Compromise",
+    "T1565 Data Manipulation"
+   ]
+  },
+  "logging": {
+   "owasp2021": "A09 Security Logging and Monitoring Failures",
+   "asvs": "V7 Error Handling and Logging",
+   "iso27001_2022": [
+    "A.8.15 Logging",
+    "A.8.16 Monitoring activities"
+   ],
+   "pci_dss_4": [
+    "10.2",
+    "10.3"
+   ],
+   "attack": [
+    "T1070 Indicator Removal",
+    "T1562 Impair Defenses"
+   ]
+  },
+  "exposure": {
+   "owasp2021": "A05 Security Misconfiguration",
+   "asvs": "V14 Configuration",
+   "iso27001_2022": [
+    "A.8.9 Configuration management",
+    "A.8.12 Data leakage prevention"
+   ],
+   "pci_dss_4": [
+    "2.2",
+    "6.2.4"
+   ],
+   "attack": [
+    "T1592 Gather Victim Host Information",
+    "T1213 Data from Information Repositories"
+   ]
+  },
+  "misconfig": {
+   "owasp2021": "A05 Security Misconfiguration",
+   "asvs": "V14 Configuration",
+   "iso27001_2022": [
+    "A.8.9 Configuration management"
+   ],
+   "pci_dss_4": [
+    "2.2",
+    "6.4.1"
+   ],
+   "attack": [
+    "T1190 Exploit Public-Facing Application"
+   ]
+  },
+  "components": {
+   "owasp2021": "A06 Vulnerable and Outdated Components",
+   "asvs": "V14 Configuration",
+   "iso27001_2022": [
+    "A.8.8 Management of technical vulnerabilities",
+    "A.5.21 Managing information security in the ICT supply chain"
+   ],
+   "pci_dss_4": [
+    "6.3.3",
+    "6.3.2"
+   ],
+   "attack": [
+    "T1190 Exploit Public-Facing Application",
+    "T1195.001 Compromise Software Dependencies and Development Tools"
+   ]
+  },
+  "logic": {
+   "owasp2021": "A04 Insecure Design",
+   "asvs": "V11 Business Logic",
+   "iso27001_2022": [
+    "A.8.26 Application security requirements",
+    "A.8.27 Secure system architecture and engineering principles"
+   ],
+   "pci_dss_4": [
+    "6.2.4"
+   ],
+   "attack": [
+    "T1565 Data Manipulation"
+   ]
+  },
+  "dos": {
+   "owasp2021": "A04 Insecure Design",
+   "asvs": "V11 Business Logic",
+   "iso27001_2022": [
+    "A.8.6 Capacity management"
+   ],
+   "pci_dss_4": [
+    "6.2.4"
+   ],
+   "attack": [
+    "T1499 Endpoint Denial of Service"
+   ]
+  },
+  "privacy": {
+   "owasp2021": "A04 Insecure Design",
+   "asvs": "V8 Data Protection",
+   "iso27001_2022": [
+    "A.5.34 Privacy and protection of PII",
+    "A.8.11 Data masking",
+    "A.8.12 Data leakage prevention"
+   ],
+   "pci_dss_4": [
+    "3.3",
+    "3.4"
+   ],
+   "attack": [
+    "T1213 Data from Information Repositories",
+    "T1005 Data from Local System"
+   ]
+  },
+  "redirect": {
+   "owasp2021": "A01 Broken Access Control",
+   "asvs": "V5 Validation, Sanitization and Encoding",
+   "iso27001_2022": [
+    "A.8.28 Secure coding"
+   ],
+   "pci_dss_4": [
+    "6.2.4"
+   ],
+   "attack": [
+    "T1566.002 Spearphishing Link"
+   ]
+  },
+  "browser": {
+   "owasp2021": "A05 Security Misconfiguration",
+   "asvs": "V14 Configuration",
+   "iso27001_2022": [
+    "A.8.9 Configuration management"
+   ],
+   "pci_dss_4": [
+    "6.4.3",
+    "6.2.4"
+   ],
+   "attack": [
+    "T1185 Browser Session Hijacking"
+   ]
+  }
+ },
+ "cwe": {
+  "CWE-77": {
+   "name": "Command injection",
+   "family": "injection"
+  },
+  "CWE-78": {
+   "name": "OS command injection",
+   "family": "injection"
+  },
+  "CWE-89": {
+   "name": "SQL injection",
+   "family": "injection"
+  },
+  "CWE-90": {
+   "name": "LDAP injection",
+   "family": "injection"
+  },
+  "CWE-91": {
+   "name": "XML injection",
+   "family": "injection"
+  },
+  "CWE-94": {
+   "name": "Code injection",
+   "family": "injection"
+  },
+  "CWE-917": {
+   "name": "Expression language injection",
+   "family": "injection"
+  },
+  "CWE-1336": {
+   "name": "Server-side template injection",
+   "family": "injection"
+  },
+  "CWE-943": {
+   "name": "NoSQL / data query injection",
+   "family": "injection"
+  },
+  "CWE-643": {
+   "name": "XPath injection",
+   "family": "injection"
+  },
+  "CWE-113": {
+   "name": "HTTP response splitting",
+   "family": "injection"
+  },
+  "CWE-79": {
+   "name": "Cross-site scripting",
+   "family": "xss"
+  },
+  "CWE-80": {
+   "name": "Basic XSS",
+   "family": "xss"
+  },
+  "CWE-22": {
+   "name": "Path traversal",
+   "family": "file"
+  },
+  "CWE-23": {
+   "name": "Relative path traversal",
+   "family": "file"
+  },
+  "CWE-434": {
+   "name": "Unrestricted file upload",
+   "family": "file"
+  },
+  "CWE-73": {
+   "name": "External control of file name",
+   "family": "file"
+  },
+  "CWE-611": {
+   "name": "XML external entities",
+   "family": "injection"
+  },
+  "CWE-918": {
+   "name": "Server-side request forgery",
+   "family": "ssrf"
+  },
+  "CWE-502": {
+   "name": "Insecure deserialization",
+   "family": "deser"
+  },
+  "CWE-284": {
+   "name": "Improper access control",
+   "family": "access"
+  },
+  "CWE-285": {
+   "name": "Improper authorization",
+   "family": "access"
+  },
+  "CWE-639": {
+   "name": "IDOR / authorization bypass via user-controlled key",
+   "family": "access"
+  },
+  "CWE-862": {
+   "name": "Missing authorization",
+   "family": "access"
+  },
+  "CWE-863": {
+   "name": "Incorrect authorization",
+   "family": "access"
+  },
+  "CWE-269": {
+   "name": "Improper privilege management",
+   "family": "access"
+  },
+  "CWE-915": {
+   "name": "Mass assignment",
+   "family": "access"
+  },
+  "CWE-200": {
+   "name": "Exposure of sensitive information",
+   "family": "exposure"
+  },
+  "CWE-668": {
+   "name": "Exposure of resource to wrong sphere",
+   "family": "exposure"
+  },
+  "CWE-352": {
+   "name": "Cross-site request forgery",
+   "family": "csrf"
+  },
+  "CWE-287": {
+   "name": "Improper authentication",
+   "family": "authn"
+  },
+  "CWE-306": {
+   "name": "Missing authentication for critical function",
+   "family": "authn"
+  },
+  "CWE-307": {
+   "name": "No brute-force protection",
+   "family": "authn"
+  },
+  "CWE-521": {
+   "name": "Weak password requirements",
+   "family": "authn"
+  },
+  "CWE-620": {
+   "name": "Unverified password change",
+   "family": "authn"
+  },
+  "CWE-640": {
+   "name": "Weak password recovery",
+   "family": "authn"
+  },
+  "CWE-308": {
+   "name": "Single-factor authentication",
+   "family": "authn"
+  },
+  "CWE-384": {
+   "name": "Session fixation",
+   "family": "session"
+  },
+  "CWE-613": {
+   "name": "Insufficient session expiration",
+   "family": "session"
+  },
+  "CWE-614": {
+   "name": "Cookie without Secure flag",
+   "family": "session"
+  },
+  "CWE-1004": {
+   "name": "Cookie without HttpOnly flag",
+   "family": "session"
+  },
+  "CWE-798": {
+   "name": "Hard-coded credentials",
+   "family": "secrets"
+  },
+  "CWE-259": {
+   "name": "Hard-coded password",
+   "family": "secrets"
+  },
+  "CWE-321": {
+   "name": "Hard-coded cryptographic key",
+   "family": "secrets"
+  },
+  "CWE-522": {
+   "name": "Insufficiently protected credentials",
+   "family": "secrets"
+  },
+  "CWE-922": {
+   "name": "Insecure storage of sensitive information",
+   "family": "secrets"
+  },
+  "CWE-256": {
+   "name": "Plaintext password storage",
+   "family": "crypto"
+  },
+  "CWE-312": {
+   "name": "Cleartext storage of sensitive information",
+   "family": "crypto"
+  },
+  "CWE-326": {
+   "name": "Inadequate encryption strength",
+   "family": "crypto"
+  },
+  "CWE-327": {
+   "name": "Broken or risky crypto algorithm",
+   "family": "crypto"
+  },
+  "CWE-328": {
+   "name": "Weak hash",
+   "family": "crypto"
+  },
+  "CWE-916": {
+   "name": "Password hash with insufficient effort",
+   "family": "crypto"
+  },
+  "CWE-330": {
+   "name": "Insufficiently random values",
+   "family": "crypto"
+  },
+  "CWE-338": {
+   "name": "Weak PRNG",
+   "family": "crypto"
+  },
+  "CWE-347": {
+   "name": "Improper verification of cryptographic signature",
+   "family": "crypto"
+  },
+  "CWE-319": {
+   "name": "Cleartext transmission",
+   "family": "transport"
+  },
+  "CWE-295": {
+   "name": "Improper certificate validation",
+   "family": "transport"
+  },
+  "CWE-297": {
+   "name": "Host mismatch in certificate",
+   "family": "transport"
+  },
+  "CWE-345": {
+   "name": "Insufficient verification of data authenticity",
+   "family": "integrity"
+  },
+  "CWE-353": {
+   "name": "Missing integrity check",
+   "family": "integrity"
+  },
+  "CWE-494": {
+   "name": "Download of code without integrity check",
+   "family": "integrity"
+  },
+  "CWE-829": {
+   "name": "Inclusion from untrusted control sphere",
+   "family": "integrity"
+  },
+  "CWE-778": {
+   "name": "Insufficient logging",
+   "family": "logging"
+  },
+  "CWE-117": {
+   "name": "Log injection",
+   "family": "logging"
+  },
+  "CWE-223": {
+   "name": "Omission of security-relevant information",
+   "family": "logging"
+  },
+  "CWE-209": {
+   "name": "Error message information exposure",
+   "family": "exposure"
+  },
+  "CWE-532": {
+   "name": "Sensitive information in log files",
+   "family": "privacy"
+  },
+  "CWE-359": {
+   "name": "Exposure of private personal information",
+   "family": "privacy"
+  },
+  "CWE-489": {
+   "name": "Active debug code",
+   "family": "misconfig"
+  },
+  "CWE-16": {
+   "name": "Configuration",
+   "family": "misconfig"
+  },
+  "CWE-1188": {
+   "name": "Insecure default initialization",
+   "family": "misconfig"
+  },
+  "CWE-942": {
+   "name": "Permissive CORS policy",
+   "family": "misconfig"
+  },
+  "CWE-693": {
+   "name": "Protection mechanism failure",
+   "family": "browser"
+  },
+  "CWE-1021": {
+   "name": "Clickjacking",
+   "family": "browser"
+  },
+  "CWE-1104": {
+   "name": "Unmaintained third-party components",
+   "family": "components"
+  },
+  "CWE-937": {
+   "name": "Components with known vulnerabilities",
+   "family": "components"
+  },
+  "CWE-1395": {
+   "name": "Dependency on vulnerable third-party component",
+   "family": "components"
+  },
+  "CWE-362": {
+   "name": "Race condition",
+   "family": "logic"
+  },
+  "CWE-367": {
+   "name": "Time-of-check time-of-use",
+   "family": "logic"
+  },
+  "CWE-840": {
+   "name": "Business logic errors",
+   "family": "logic"
+  },
+  "CWE-841": {
+   "name": "Improper enforcement of behavioral workflow",
+   "family": "logic"
+  },
+  "CWE-799": {
+   "name": "Improper control of interaction frequency",
+   "family": "logic"
+  },
+  "CWE-682": {
+   "name": "Incorrect calculation",
+   "family": "logic"
+  },
+  "CWE-190": {
+   "name": "Integer overflow",
+   "family": "logic"
+  },
+  "CWE-654": {
+   "name": "Reliance on a single factor in a security decision",
+   "family": "logic"
+  },
+  "CWE-770": {
+   "name": "Resource allocation without limits",
+   "family": "dos"
+  },
+  "CWE-400": {
+   "name": "Uncontrolled resource consumption",
+   "family": "dos"
+  },
+  "CWE-601": {
+   "name": "Open redirect",
+   "family": "redirect"
+  }
+ }
+}
