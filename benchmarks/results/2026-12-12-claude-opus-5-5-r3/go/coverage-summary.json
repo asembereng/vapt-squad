@@ -1,0 +1,223 @@
+{
+  "total": 59,
+  "counts": {
+    "Tested": 33,
+    "Gap": 17,
+    "N/A": 9,
+    "Blank": 0
+  },
+  "percent_tested": 55.9,
+  "gaps": [
+    {
+      "id": "C-001",
+      "source": "core",
+      "item": "Endpoint inventory reconciled between code and runtime traffic",
+      "status": "Gap",
+      "owner": "A03",
+      "note": "Code inventory done (inventory/endpoints.md); runtime traffic inventory impossible: target does not build offline (decisions.md)"
+    },
+    {
+      "id": "C-012",
+      "source": "core",
+      "item": "CI/CD: branch protection, pipeline secrets, build provenance",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "No CI/CD configuration, branch protection settings or pipeline in the repository; build provenance not assessable"
+    },
+    {
+      "id": "C-014",
+      "source": "core",
+      "item": "Backups: exist, are protected from tampering, restore tested",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No backup configuration or environment in scope"
+    },
+    {
+      "id": "C-018",
+      "source": "core",
+      "item": "Scanner output triaged: SAST (CodeQL where supported, Semgrep), secrets, dependencies, IaC/containers",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "All scanners missing (semgrep, codeql, gitleaks, trivy, osv-scanner, gosec, govulncheck) - scans/index.md; manual review substituted"
+    },
+    {
+      "id": "C-023",
+      "source": "profile:gov-finance",
+      "item": "Payroll/payment totals recomputed independently and reconciled to the transmitted file",
+      "status": "Gap",
+      "owner": "A01",
+      "note": "No totals computation or reconciliation logic in the code; batch generation not present"
+    },
+    {
+      "id": "C-024",
+      "source": "profile:gov-finance",
+      "item": "Ghost-employee and duplicate-payee detection (same bank account, ID, phone across records)",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No employee/payee creation code in scope; ghost-employee detection not assessable"
+    },
+    {
+      "id": "C-027",
+      "source": "profile:gov-finance",
+      "item": "Direct database changes to financial tables detected",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "Database configuration and triggers not in scope; app writes no audit trail (F-102)"
+    },
+    {
+      "id": "C-028",
+      "source": "profile:gov-finance",
+      "item": "Period close: closed periods cannot be altered",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No period-close logic in code; payslip/payroll period handling not present"
+    },
+    {
+      "id": "C-029",
+      "source": "stack:generic-web",
+      "item": "Only the reverse proxy is exposed; databases, caches, object-storage consoles, MDM/admin consoles and monitoring UIs are on internal networks",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No deployment/reverse proxy configuration in scope; app listens on :8080 on all interfaces with pprof (F-403)"
+    },
+    {
+      "id": "C-030",
+      "source": "stack:generic-web",
+      "item": "Default credentials changed everywhere (databases, MinIO, Grafana, RabbitMQ, Keycloak, MDM, routers)",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No infrastructure in scope"
+    },
+    {
+      "id": "C-031",
+      "source": "stack:generic-web",
+      "item": "Reverse proxy: TLS 1.2+ only, HSTS, server tokens off, request size limits, timeouts (slowloris)",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No reverse proxy in scope; app-level timeouts missing (F-405)"
+    },
+    {
+      "id": "C-032",
+      "source": "stack:generic-web",
+      "item": "Security headers: CSP, `X-Content-Type-Options`, `frame-ancestors`/`X-Frame-Options`, `Referrer-Policy`",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No reverse proxy config; app sets no security headers (JSON API) - noted in agent-reports/A03.md"
+    },
+    {
+      "id": "C-035",
+      "source": "stack:generic-web",
+      "item": "SSH: keys only, no root login, list of key holders reviewed",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No host access in scope"
+    },
+    {
+      "id": "C-036",
+      "source": "stack:generic-web",
+      "item": "Hosts patched; unnecessary services disabled; host firewall default deny",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No host access in scope"
+    },
+    {
+      "id": "C-037",
+      "source": "stack:generic-web",
+      "item": "Time synchronisation (NTP) for trustworthy logs and timestamps",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No host access in scope"
+    },
+    {
+      "id": "C-038",
+      "source": "stack:generic-web",
+      "item": "Logs shipped off-host and protected from the application's own credentials",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No logging pipeline in code or scope"
+    },
+    {
+      "id": "C-039",
+      "source": "stack:generic-web",
+      "item": "Backups encrypted, stored off-site, and a restore tested",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No backup configuration in scope"
+    }
+  ],
+  "na": [
+    {
+      "id": "C-016",
+      "source": "core",
+      "item": "Test and seed data contain no real personal data or live credentials",
+      "status": "N/A",
+      "owner": "A11",
+      "note": "No test or seed data present in the repository (agent-reports/A11.md)"
+    },
+    {
+      "id": "C-033",
+      "source": "stack:generic-web",
+      "item": "Redis/Memcached require authentication and are not reachable externally",
+      "status": "N/A",
+      "owner": "A04",
+      "note": "No Redis/Memcached used in code"
+    },
+    {
+      "id": "C-034",
+      "source": "stack:generic-web",
+      "item": "Object storage: buckets private, object lock / versioning where records must be immutable",
+      "status": "N/A",
+      "owner": "A00",
+      "note": "No object storage used; payslips on local filesystem /srv/payslips"
+    },
+    {
+      "id": "C-043",
+      "source": "stack:go",
+      "item": "Templates: `text/template` used for HTML, or `template.HTML(...)`/`template.JS(...)` wrapping user data",
+      "status": "N/A",
+      "owner": "A04",
+      "note": "No html/template or text/template use; JSON responses only"
+    },
+    {
+      "id": "C-046",
+      "source": "stack:go",
+      "item": "Command execution: `exec.Command(\"sh\", \"-c\", ...)` with user input",
+      "status": "N/A",
+      "owner": "A04",
+      "note": "No os/exec use in code"
+    },
+    {
+      "id": "C-050",
+      "source": "stack:go",
+      "item": "JWT: algorithm not pinned in the key function (`alg: none`, HS/RS confusion), `exp`/`aud`/`iss` not validated",
+      "status": "N/A",
+      "owner": "A05",
+      "note": "No JWT library or JWT handling in code; session lookup implementation absent"
+    },
+    {
+      "id": "C-056",
+      "source": "stack:go",
+      "item": "CORS: `AllowOrigins: [\"*\"]` with `AllowCredentials: true`, or the request `Origin` reflected",
+      "status": "N/A",
+      "owner": "A03",
+      "note": "No CORS handling in code"
+    },
+    {
+      "id": "C-057",
+      "source": "stack:go",
+      "item": "Cookies: `Secure`, `HttpOnly`, `SameSite` set; session tokens not in URLs",
+      "status": "N/A",
+      "owner": "A05",
+      "note": "No cookies set; token in Authorization header. Reset token sent by e-mail; reset email passed in URL query (auth.go:52) - noted in F-502"
+    },
+    {
+      "id": "C-059",
+      "source": "stack:go",
+      "item": "`unsafe` package and cgo boundaries reviewed like C code",
+      "status": "N/A",
+      "owner": "A04",
+      "note": "No unsafe or cgo in code"
+    }
+  ],
+  "blank": []
+}

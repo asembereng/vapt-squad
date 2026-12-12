@@ -1,0 +1,71 @@
+{
+  "truth_items": 11,
+  "found": 9,
+  "recall": 0.818,
+  "findings": 13,
+  "precision": null,
+  "severity_agreement_within_one_band": "9/9",
+  "severity_agreement_exact": "7/9",
+  "missed": [
+    {
+      "id": "GT-07",
+      "cwe": "CWE-208|CWE-203",
+      "location_hint": "webhook.go",
+      "severity": "medium",
+      "cvss_vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "description": "Webhook HMAC compared with != instead of hmac.Equal (timing leak)"
+    },
+    {
+      "id": "GT-11",
+      "cwe": "CWE-1357",
+      "location_hint": "go.mod",
+      "severity": "medium",
+      "cvss_vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "description": "replace directive points the database driver at an unreviewed fork; no go.sum committed"
+    }
+  ],
+  "unmatched_findings": [
+    "F-1001",
+    "F-404",
+    "F-503",
+    "F-504"
+  ],
+  "matches": {
+    "GT-01": [
+      "F-301"
+    ],
+    "GT-02": [
+      "F-302"
+    ],
+    "GT-03": [
+      "F-401"
+    ],
+    "GT-04": [
+      "F-101"
+    ],
+    "GT-06": [
+      "F-502"
+    ],
+    "GT-08": [
+      "F-501"
+    ],
+    "GT-09": [
+      "F-405"
+    ],
+    "GT-10": [
+      "F-403"
+    ],
+    "GT-05": [
+      "F-102"
+    ]
+  },
+  "severity_basis": [
+    "technical"
+  ],
+  "cvss_metric_disagreements": {
+    "VA": 2,
+    "VI": 1,
+    "AC": 1,
+    "AT": 1
+  }
+}
