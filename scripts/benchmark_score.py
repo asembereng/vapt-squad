@@ -60,15 +60,18 @@ def main() -> int:
         for t in truth:
             if t["id"] in matched_truth:
                 continue
-            t_cwe, t_fam, hint = t["cwe"].strip().upper(), family(t["cwe"]), t["location_hint"].strip().lower()
+            # a planted issue may accept several CWEs ("CWE-200|CWE-489") and several location hints ("a.go|b.go")
+            t_cwes = [c.strip().upper() for c in t["cwe"].split("|") if c.strip()]
+            t_fams = {family(c) for c in t_cwes} - {None}
+            hints = [h.strip().lower() for h in t["location_hint"].split("|") if h.strip()]
             for f in findings:
                 m = f["meta"]
-                if hint not in hay(m):
+                if not any(h in hay(m) for h in hints):
                     continue
-                if exact and t_cwe in cwes(m):
+                if exact and set(t_cwes) & set(cwes(m)):
                     matched_truth.setdefault(t["id"], []).append(m["id"])
                     matched_findings.add(m["id"])
-                elif not exact and m["id"] not in matched_findings and t_fam and any(family(c) == t_fam for c in cwes(m)):
+                elif not exact and m["id"] not in matched_findings and t_fams and any(family(c) in t_fams for c in cwes(m)):
                     matched_truth[t["id"]] = [m["id"]]
                     matched_findings.add(m["id"])
                     break

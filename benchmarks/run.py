@@ -57,9 +57,10 @@ def check() -> list[str]:
         if {r["id"] for r in rows} != {f"GT-{i:02d}" for i in range(1, len(rows) + 1)}:
             problems.append(f"{pack}: ids must be GT-01..GT-{len(rows):02d}")
         for r in rows:
-            if r["cwe"] not in crosswalk:
-                problems.append(f"{pack} {r['id']}: {r['cwe']} missing from the CWE crosswalk")
-            if not any(r["location_hint"] in f for f in files):
+            for c in r["cwe"].split("|"):
+                if c not in crosswalk:
+                    problems.append(f"{pack} {r['id']}: {c} missing from the CWE crosswalk")
+            if not all(any(h in f for f in files) for h in r["location_hint"].split("|")):
                 problems.append(f"{pack} {r['id']}: location hint '{r['location_hint']}' matches no file")
             if r["severity"].lower() not in ("low", "medium", "high", "critical"):
                 problems.append(f"{pack} {r['id']}: severity '{r['severity']}'")

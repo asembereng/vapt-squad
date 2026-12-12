@@ -764,6 +764,10 @@
   "CWE-215": {
    "name": "Insertion of sensitive information into debugging code",
    "family": "exposure"
+  },
+  "CWE-203": {
+   "name": "Observable discrepancy",
+   "family": "exposure"
   }
  }
 }

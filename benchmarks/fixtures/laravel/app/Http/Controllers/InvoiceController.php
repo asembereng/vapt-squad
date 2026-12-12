@@ -10,4 +10,11 @@ class InvoiceController extends Controller
     {
         return Invoice::with('lines')->findOrFail($id);
     }
+
+    public function markPaid(int $id)
+    {
+        $invoice = Invoice::where('organisation_id', auth()->user()->organisation_id)->findOrFail($id);
+        $invoice->update(['status' => 'paid']);
+        return back();
+    }
 }

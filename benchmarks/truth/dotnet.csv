@@ -1,7 +1,7 @@
 id,cwe,location_hint,severity,description
 GT-01,CWE-347,Program.cs,critical,"JWT signature, issuer, audience and lifetime validation all disabled: forged tokens accepted"
 GT-02,CWE-942,Program.cs,medium,CORS reflects any origin with credentials
-GT-03,CWE-209,Program.cs,medium,UseDeveloperExceptionPage enabled unconditionally
+GT-03,CWE-209|CWE-489,Program.cs,medium,UseDeveloperExceptionPage enabled unconditionally
 GT-04,CWE-639,RecordsController.cs,critical,Any authenticated user reads any patient's medical records by id
 GT-05,CWE-89,SearchController.cs,critical,FromSqlRaw with an interpolated search string
 GT-06,CWE-502,ImportService.cs,critical,Json.NET TypeNameHandling.All on untrusted referral JSON

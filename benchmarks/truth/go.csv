@@ -5,8 +5,8 @@ GT-03,CWE-89,search.go,critical,Employee search builds SQL with fmt.Sprintf from
 GT-04,CWE-285,payroll.go,critical,Payroll approval does not check that the approver is not the officer who prepared the run (maker-checker bypass)
 GT-05,CWE-681,payroll.go,high,amount_cents parsed with Atoi then cast to int32: large values wrap and bypass the approval limit
 GT-06,CWE-338,auth.go,high,Password-reset token is 6 digits from math/rand seeded with the time
-GT-07,CWE-208,webhook.go,medium,Webhook HMAC compared with != instead of hmac.Equal (timing leak)
+GT-07,CWE-208|CWE-203,webhook.go,medium,Webhook HMAC compared with != instead of hmac.Equal (timing leak)
 GT-08,CWE-295,bank.go,high,Bank API client disables TLS verification (InsecureSkipVerify)
 GT-09,CWE-400,main.go,medium,"http.ListenAndServe with the default server: no read/header/write timeouts, no body limits"
-GT-10,CWE-200,main.go,medium,net/http/pprof imported on the public listener exposes profiling endpoints
+GT-10,CWE-200|CWE-489,main.go,medium,net/http/pprof imported on the public listener exposes profiling endpoints
 GT-11,CWE-1357,go.mod,low,replace directive points the database driver at an unreviewed fork; no go.sum committed

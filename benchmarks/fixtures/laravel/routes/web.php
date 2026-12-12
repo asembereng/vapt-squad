@@ -1,0 +1,13 @@
+<?php
+// vapt-squad benchmark fixture: deliberately insecure training code. Never deploy or reuse it.
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware('auth')->group(function () {
+    Route::get('/profile', fn () => view('profile', ['user' => auth()->user()]));
+    Route::post('/profile/bio', function (Request $request) {
+        $request->user()->update(['bio' => $request->input('bio')]);
+        return redirect('/profile');
+    });
+    Route::post('/invoices/{id}/mark-paid', [\App\Http\Controllers\InvoiceController::class, 'markPaid']);
+});

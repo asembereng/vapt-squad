@@ -1,6 +1,6 @@
 id,cwe,location_hint,severity,description
-GT-01,CWE-798,settings.py,high,SECRET_KEY hard-coded in settings
-GT-02,CWE-489,settings.py,medium,DEBUG = True and ALLOWED_HOSTS = ['*']
+GT-01,CWE-798|CWE-321,settings.py,high,SECRET_KEY hard-coded in settings
+GT-02,CWE-489|CWE-209,settings.py,medium,DEBUG = True and ALLOWED_HOSTS = ['*']
 GT-03,CWE-639,views.py,high,ApplicationViewSet queryset is all applications: any applicant reads and edits others' applications
 GT-04,CWE-915,serializers.py,high,"fields = '__all__' lets applicants set status, amount and approved_by"
 GT-05,CWE-89,reports.py,critical,f-string SQL with the district parameter
