@@ -1,0 +1,388 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "vapt-squad",
+          "informationUri": "https://github.com/asembereng/vapt-squad",
+          "version": "1.4.0",
+          "rules": [
+            {
+              "id": "F-301",
+              "name": "AttachmentUploadStoresAnyFileTypeUnderItsClientSuppliedNameI",
+              "shortDescription": {
+                "text": "Attachment upload stores any file type under its client-supplied name in the public web root (UploadController@store)"
+              },
+              "fullDescription": {
+                "text": "Any logged-in user can upload a file of any type through the attachments endpoint. The file is saved under the name the user chose in `public/attachments`, the folder the web server publishes directly. A user who uploads a file named `x.php` can then request `/attachments/x.php`. If the web server is configured to run any `.php` file under `public/` (common with Apache and with older nginx templates, but not shown for this deployment), the user can run their own code on the application server. The flaw that is certain from the code: it lets a user overwrite another user's attachment that has the same name, and serve HTML or SVG pages from the application's own origin."
+              },
+              "help": {
+                "text": "Validate the upload and store it outside the web root under a name the server generates. Serve it through an authorised controller:\n```php\n$request->validate(['attachment' => 'required|file|max:10240|mimes:pdf,png,jpg,jpeg']);\n$path = $request->file('attachment')->store('attachments', 'local'); // storage/app, random name\n$att = Attachment::create(['user_id' => $request->user()->id, 'path' => $path,\n    'original_name' => $request->file('attachment')->getClientOriginalName()]);\nreturn ['id' => $att->id];\n// download: Route::get('/attachments/{attachment}', ...)->can('view', 'attachment'); return Storage::download(...)\n```",
+                "markdown": "**Fix:** Validate the upload and store it outside the web root under a name the server generates. Serve it through an authorised controller:\n```php\n$request->validate(['attachment' => 'required|file|max:10240|mimes:pdf,png,jpg,jpeg']);\n$path = $request->file('attachment')->store('attachments', 'local'); // storage/app, random name\n$att = Attachment::create(['user_id' => $request->user()->id, 'path' => $path,\n    'original_name' => $request->file('attachment')->getClientOriginalName()]);\nreturn ['id' => $att->id];\n// download: Route::get('/attachments/{attachment}', ...)->can('view', 'attachment'); return Storage::download(...)\n```\n\n**Workaround:** In nginx, deny script execution under the uploads folder: `location ^~ /attachments/ { location ~ \\.php$ { return 403; } add_header Content-Disposition attachment; add_header X-Content-Type-Options nosniff; }`. Delete any non-document files already in `public/attachments` after preserving a hashed copy as evidence.\n\n**Verification:** Repeat steps 1–3. A `.php` upload is rejected with 422 or never becomes executable. A second user's upload with the same name does not replace the first. Uploaded files are reachable only through the authorised download route."
+              },
+              "properties": {
+                "security-severity": "7.7",
+                "cvss-base-score": "7.7",
+                "tags": [
+                  "security",
+                  "CWE-434",
+                  "priority:High",
+                  "impact:MI2",
+                  "owasp:A01 Broken Access Control",
+                  "attack:T1190",
+                  "attack:T1505.003",
+                  "attack:T1083"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-302",
+              "name": "InvoiceEndpointReturnsAnyInvoiceByIdWithNoOwnershipOrPolicyC",
+              "shortDescription": {
+                "text": "Invoice endpoint returns any invoice by id with no ownership or policy check (InvoiceController@show)"
+              },
+              "fullDescription": {
+                "text": "Any logged-in user can read any invoice, with its line items, by putting its number in the URL. The application only checks that the caller is logged in. It never checks that the invoice belongs to them. Invoice ids are integers, so a user can walk through 1, 2, 3 … and download every customer's invoices."
+              },
+              "help": {
+                "text": "Use route-model binding and a policy:\n```php\nRoute::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->can('view', 'invoice');\n// InvoicePolicy::view(User $u, Invoice $i): bool { return $i->user_id === $u->id; }\npublic function show(Invoice $invoice) { return $invoice->load('lines'); }\n```\nOr scope the query: `Invoice::whereBelongsTo($request->user())->with('lines')->findOrFail($id)`.",
+                "markdown": "**Fix:** Use route-model binding and a policy:\n```php\nRoute::get('/invoices/{invoice}', [InvoiceController::class, 'show'])->can('view', 'invoice');\n// InvoicePolicy::view(User $u, Invoice $i): bool { return $i->user_id === $u->id; }\npublic function show(Invoice $invoice) { return $invoice->load('lines'); }\n```\nOr scope the query: `Invoice::whereBelongsTo($request->user())->with('lines')->findOrFail($id)`.\n\n**Workaround:** Add the owner `where` clause directly in `show()`; it is a one-line change.\n\n**Verification:** Step 2 returns 403/404. As B, `GET /api/reports/status?status=paid` returns only B's invoices. A's own request still returns 200. Add a feature test asserting `actingAs($b)->getJson(\"/api/invoices/{$aInvoice->id}\")->assertForbidden()`."
+              },
+              "properties": {
+                "security-severity": "7.1",
+                "cvss-base-score": "7.1",
+                "tags": [
+                  "security",
+                  "CWE-639",
+                  "priority:High",
+                  "impact:MI2",
+                  "owasp:A01 Broken Access Control",
+                  "attack:T1068",
+                  "attack:T1213",
+                  "attack:T1565"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-401",
+              "name": "SqlInjectionThroughTheStatusParameterConcatenatedIntoARawQue",
+              "shortDescription": {
+                "text": "SQL injection through the status parameter concatenated into a raw query (ReportController@byStatus)"
+              },
+              "fullDescription": {
+                "text": "The invoice status report builds its database query by pasting the `status` value from the request straight into the SQL text. Any logged-in user can rewrite the query. They can make it return data from any table the application's database account can read, such as every invoice of every user and the users table with its password hashes."
+              },
+              "help": {
+                "text": "Use the query builder with bindings, and allow-list the status values:\n```php\n$data = $request->validate(['status' => ['required', Rule::in(['draft','sent','paid','void'])]]);\nreturn DB::table('invoices')->select('number','total')->where('status', $data['status'])\n    ->where('user_id', $request->user()->id)   // scope to the caller, see F-302\n    ->get();\n```",
+                "markdown": "**Fix:** Use the query builder with bindings, and allow-list the status values:\n```php\n$data = $request->validate(['status' => ['required', Rule::in(['draft','sent','paid','void'])]]);\nreturn DB::table('invoices')->select('number','total')->where('status', $data['status'])\n    ->where('user_id', $request->user()->id)   // scope to the caller, see F-302\n    ->get();\n```\n\n**Workaround:** Give the application's MySQL account no access to tables the report does not need, or put a WAF rule on `/api/reports/status` that rejects quotes and SQL keywords. Neither replaces the fix.\n\n**Verification:** Steps 2 and 3 return 422 (validation) or an empty result. `grep -rn \"DB::select(\\\"\" app/` finds no concatenated queries (variant rule `rules/F-401.yml`)."
+              },
+              "properties": {
+                "security-severity": "7.1",
+                "cvss-base-score": "7.1",
+                "tags": [
+                  "security",
+                  "CWE-89",
+                  "priority:High",
+                  "impact:MI3",
+                  "owasp:A03 Injection",
+                  "attack:T1190",
+                  "attack:T1059"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-402",
+              "name": "ProfileUpdateWritesTheWholeRequestBodyIntoTheUserModelWhichH",
+              "shortDescription": {
+                "text": "Profile update writes the whole request body into the User model, which has no mass-assignment guard (PUT /api/profile, User::$guarded = [])"
+              },
+              "fullDescription": {
+                "text": "The \"update my profile\" endpoint saves every field the user sends, and the User model accepts every column. A user can therefore set values on their own account that only the system should set. Examples: marking their email as verified without verifying it, or changing their email without confirming their password. If the users table has a role or admin column, they could also make themselves an administrator."
+              },
+              "help": {
+                "text": "Validate, and pass only the validated fields. Declare `$fillable` on User:\n```php\n// app/Models/User.php\nprotected $fillable = ['name', 'bio'];\nprotected function casts(): array { return ['password' => 'hashed', 'email_verified_at' => 'datetime']; }\n// route → ProfileController@update\n$data = $request->validate(['name' => 'sometimes|string|max:255', 'bio' => 'sometimes|string|max:2000']);\n$request->user()->update($data);\n```\nEmail and password changes go through dedicated flows that require the current password and re-verify the email.",
+                "markdown": "**Fix:** Validate, and pass only the validated fields. Declare `$fillable` on User:\n```php\n// app/Models/User.php\nprotected $fillable = ['name', 'bio'];\nprotected function casts(): array { return ['password' => 'hashed', 'email_verified_at' => 'datetime']; }\n// route → ProfileController@update\n$data = $request->validate(['name' => 'sometimes|string|max:255', 'bio' => 'sometimes|string|max:2000']);\n$request->user()->update($data);\n```\nEmail and password changes go through dedicated flows that require the current password and re-verify the email.\n\n**Workaround:** Replace `$r->all()` with `$r->only(['name','bio'])` in routes/api.php:12.\n\n**Verification:** Step 1 leaves `email_verified_at` unchanged. Unknown keys are ignored or rejected with 422. A feature test asserts this."
+              },
+              "properties": {
+                "security-severity": "5.3",
+                "cvss-base-score": "5.3",
+                "tags": [
+                  "security",
+                  "CWE-915",
+                  "priority:Medium",
+                  "impact:MI2",
+                  "owasp:A01 Broken Access Control",
+                  "attack:T1068",
+                  "attack:T1213",
+                  "attack:T1565"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-501",
+              "name": "DebugModeEnabledForTheProductionEnvironmentInTheCommittedEnv",
+              "shortDescription": {
+                "text": "Debug mode enabled for the production environment in the committed .env (APP_DEBUG=true, APP_ENV=production)"
+              },
+              "fullDescription": {
+                "text": "The settings file in the code repository switches on Laravel's debug mode for the production environment. When any error occurs, the application then shows the full error page: source code excerpts, file paths, the failing SQL statement and request details. Users can trigger errors easily (for example, an upload with no file, or a quote in the report filter). The settings file itself is also committed to version control, so production settings live alongside the code."
+              },
+              "help": {
+                "text": "Set `APP_DEBUG=false` in every non-developer environment and inject the environment from the deployment platform's secret store. Remove `.env` from git (`git rm --cached .env`, add it to `.gitignore`, commit `.env.example` with placeholders). Add a deploy check that fails when `APP_ENV=production` and `APP_DEBUG=true`, e.g. `php artisan about --only=environment` in CI.",
+                "markdown": "**Fix:** Set `APP_DEBUG=false` in every non-developer environment and inject the environment from the deployment platform's secret store. Remove `.env` from git (`git rm --cached .env`, add it to `.gitignore`, commit `.env.example` with placeholders). Add a deploy check that fails when `APP_ENV=production` and `APP_DEBUG=true`, e.g. `php artisan about --only=environment` in CI.\n\n**Workaround:** On the production host set `APP_DEBUG=false` and run `php artisan config:cache`.\n\n**Verification:** The no-file upload returns a generic 500 without `trace`. `git ls-files .env` returns nothing."
+              },
+              "properties": {
+                "security-severity": "5.3",
+                "cvss-base-score": "5.3",
+                "tags": [
+                  "security",
+                  "CWE-209",
+                  "priority:Medium",
+                  "impact:MI1",
+                  "owasp:A05 Security Misconfiguration",
+                  "attack:T1592",
+                  "attack:T1213"
+                ],
+                "precision": "high"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "F-301",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "cb0c5b52f33269bd4ce46e0d6895e730"
+          },
+          "level": "error",
+          "message": {
+            "text": "[High/MI2] Attachment upload stores any file type under its client-supplied name in the public web root (UploadController@store)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "routes/api.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 11
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Http/Controllers/UploadController.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 11
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-30",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-302",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "c8cbdbbfac849475b5784df27f3f6ac2"
+          },
+          "level": "error",
+          "message": {
+            "text": "[High/MI2] Invoice endpoint returns any invoice by id with no ownership or policy check (InvoiceController@show)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "routes/api.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Http/Controllers/InvoiceController.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 11
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Http/Controllers/ReportController.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-30",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-401",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "507a5c23cdcfd66bba8eb95c5755fb26"
+          },
+          "level": "error",
+          "message": {
+            "text": "[High/MI3] SQL injection through the status parameter concatenated into a raw query (ReportController@byStatus)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "routes/api.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Http/Controllers/ReportController.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-30",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-402",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "64b0442a3e4bb3677c992575035432b2"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI2] Profile update writes the whole request body into the User model, which has no mass-assignment guard (PUT /api/profile, User::$guarded = [])"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "routes/api.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Models/User.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "30-90",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-501",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "55ae6fd2a21bb3d034c923c1b1d5bd76"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI1] Debug mode enabled for the production environment in the committed .env (APP_DEBUG=true, APP_ENV=production)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Http/Controllers/UploadController.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Http/Controllers/ReportController.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "DevOps lead",
+            "proof_level": "P1",
+            "window": "30-90",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        }
+      ],
+      "properties": {
+        "profile": "generic",
+        "depth": "standard",
+        "mode": "local"
+      }
+    }
+  ]
+}

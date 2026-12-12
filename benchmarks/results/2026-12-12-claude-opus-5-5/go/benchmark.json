@@ -1,0 +1,55 @@
+{
+  "truth_items": 11,
+  "found": 10,
+  "recall": 0.909,
+  "findings": 13,
+  "precision": null,
+  "severity_agreement_within_one_band": "10/10",
+  "severity_agreement_exact": "7/10",
+  "missed": [
+    {
+      "id": "GT-07",
+      "cwe": "CWE-208|CWE-203",
+      "location_hint": "webhook.go",
+      "severity": "medium",
+      "description": "Webhook HMAC compared with != instead of hmac.Equal (timing leak)"
+    }
+  ],
+  "unmatched_findings": [
+    "F-001",
+    "F-503",
+    "F-504"
+  ],
+  "matches": {
+    "GT-01": [
+      "F-301"
+    ],
+    "GT-02": [
+      "F-402"
+    ],
+    "GT-03": [
+      "F-401"
+    ],
+    "GT-04": [
+      "F-403"
+    ],
+    "GT-08": [
+      "F-502"
+    ],
+    "GT-09": [
+      "F-406"
+    ],
+    "GT-10": [
+      "F-405"
+    ],
+    "GT-11": [
+      "F-1001"
+    ],
+    "GT-05": [
+      "F-404"
+    ],
+    "GT-06": [
+      "F-501"
+    ]
+  }
+}

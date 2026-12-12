@@ -1,0 +1,113 @@
+{
+  "created_utc": "2026-12-12T15:47:25Z",
+  "client": "",
+  "targets": {
+    "local": [
+      "/Users/asembereng/vapt-bench/2026-12-12/go/target"
+    ],
+    "urls": []
+  },
+  "mode": "local",
+  "base": "",
+  "auth_ref": "",
+  "prod": "none",
+  "end_date": "",
+  "allowed_hosts": [],
+  "prod_hosts": [],
+  "fix": false,
+  "lab_networks": [
+    "127.0.0.0/8",
+    "::1/128",
+    "172.16.0.0/12"
+  ],
+  "fail_on": "none",
+  "data_residency": "cloud",
+  "owner": "ours",
+  "out_of_scope": [],
+  "avoid_paths": [],
+  "validate_auth_only": false,
+  "auth": {},
+  "profile": "gov-finance",
+  "profile_suggested": "gov-finance",
+  "annex": null,
+  "stacks": [
+    "generic-web",
+    "go"
+  ],
+  "stack_evidence": {
+    "go": "/Users/asembereng/vapt-bench/2026-12-12/go/target/go.mod",
+    "generic-web": "added by default for web/infra checks"
+  },
+  "standards": [
+    "asvs-l2",
+    "asvs-l3-payments",
+    "api-top10",
+    "iso27001",
+    "coso-sod"
+  ],
+  "focus": [],
+  "exclude": [],
+  "depth": "standard",
+  "roster": [
+    "A00",
+    "A03",
+    "A04",
+    "A05",
+    "A10",
+    "A11",
+    "A13"
+  ],
+  "engine": "single",
+  "model": "claude",
+  "cross_model": [],
+  "validation": "two-key",
+  "prior": "",
+  "retest": "",
+  "dry_run": false,
+  "resume": false,
+  "report": [
+    "exec",
+    "technical",
+    "register",
+    "roadmap",
+    "compliance",
+    "retest"
+  ],
+  "format": [
+    "md",
+    "docx",
+    "xlsx"
+  ],
+  "brand": "neutral",
+  "lang": [
+    "en"
+  ],
+  "tools": {
+    "semgrep": null,
+    "gitleaks": null,
+    "trivy": null,
+    "osv-scanner": null,
+    "go": "/opt/homebrew/bin/go",
+    "gosec": null,
+    "govulncheck": null
+  },
+  "checks": {
+    "stop": [],
+    "warn": [
+      [
+        "W2",
+        "Single engine without --cross-model.",
+        "Validator independence is weaker; the report will state this."
+      ],
+      [
+        "W6",
+        "Security tools missing: semgrep, gitleaks, trivy, osv-scanner, gosec, govulncheck.",
+        "Install them, or accept that their checks become coverage gaps."
+      ]
+    ],
+    "notice": [
+      "Standards applied: asvs-l2, asvs-l3-payments, api-top10, iso27001, coso-sod.",
+      "Report languages: en."
+    ]
+  }
+}

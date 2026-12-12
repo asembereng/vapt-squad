@@ -1,0 +1,956 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "vapt-squad",
+          "informationUri": "https://github.com/asembereng/vapt-squad",
+          "version": "1.4.0",
+          "rules": [
+            {
+              "id": "F-401",
+              "name": "SqlInjectionInEmployeeSearchThroughFmtSprintfGetApiEmployees",
+              "shortDescription": {
+                "text": "SQL injection in employee search through fmt.Sprintf (GET /api/employees/search, search.go)"
+              },
+              "fullDescription": {
+                "text": "The employee search builds its SQL statement by pasting the `name` query parameter directly into the query text. Any logged-in employee can therefore send their own SQL to the payroll database: read every table the application's database account can read (at least salaries and payslips, which the application itself reads with that account) and, with the PostgreSQL driver the project declares, run additional statements such as an UPDATE on salaries. Database errors are also returned to the caller word for word, which makes the injection easier to exploit."
+              },
+              "help": {
+                "text": "bind the value as a parameter and never build SQL with `fmt.Sprintf`:\n```go\nrows, err := db.QueryContext(r.Context(),\n    \"SELECT id, full_name, department FROM employees WHERE full_name ILIKE '%' || $1 || '%'\", name)\nif err != nil { log.Printf(\"search: %v\", err); http.Error(w, \"internal error\", 500); return }\n```\nEscape `%` and `_` in `name` if literal matching is wanted. Return a generic error message and log the detail server-side. Grant the `payroll` database user only the privileges each handler needs (read-only role for search).",
+                "markdown": "**Fix:** bind the value as a parameter and never build SQL with `fmt.Sprintf`:\n```go\nrows, err := db.QueryContext(r.Context(),\n    \"SELECT id, full_name, department FROM employees WHERE full_name ILIKE '%' || $1 || '%'\", name)\nif err != nil { log.Printf(\"search: %v\", err); http.Error(w, \"internal error\", 500); return }\n```\nEscape `%` and `_` in `name` if literal matching is wanted. Return a generic error message and log the detail server-side. Grant the `payroll` database user only the privileges each handler needs (read-only role for search).\n\n**Workaround:** disable `/api/employees/search` at the reverse proxy, or reject `name` values containing `'`, `;` or `--` there until the fix ships (a filter, not a fix).\n\n**Verification:** step 1 returns 200 with an empty list and no SQL error text; step 2 returns no salary rows; a Semgrep rule for `db.Query(fmt.Sprintf(...))` (assessment/rules/F-401.yml) finds no match."
+              },
+              "properties": {
+                "security-severity": "10.0",
+                "cvss-base-score": "8.7",
+                "tags": [
+                  "security",
+                  "CWE-89",
+                  "priority:Critical-Silent",
+                  "impact:MI4",
+                  "owasp:A03 Injection",
+                  "attack:T1190",
+                  "attack:T1059"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-502",
+              "name": "BankSalaryBatchClientDisablesTlsCertificateVerificationBankG",
+              "shortDescription": {
+                "text": "Bank salary-batch client disables TLS certificate verification (bank.go, bankClient InsecureSkipVerify)"
+              },
+              "fullDescription": {
+                "text": "The HTTP client that sends salary batches to the bank accepts any TLS certificate. Anyone who can intercept the connection (a compromised router, DNS, proxy or cloud network component, or an insider on that path) can pose as the bank, read every salary line and bank account in the batch, and change amounts or account numbers before they reach the bank."
+              },
+              "help": {
+                "text": "remove `InsecureSkipVerify`; use the system roots or pin the bank's CA, set `MinVersion: tls.VersionTLS12`, and use the client certificate the bank issues if it supports mutual TLS:\n```go\npool := x509.NewCertPool(); pool.AppendCertsFromPEM(bankCAPEM)\nbankClient := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{\n  TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{clientCert}}}}\n```\nSign each batch (detached signature or HMAC agreed with the bank) and record the batch hash at approval, so the bank and the reconciliation can check the file is the one approved (profile invariant \"totals sent to the bank equal approved totals\").",
+                "markdown": "**Fix:** remove `InsecureSkipVerify`; use the system roots or pin the bank's CA, set `MinVersion: tls.VersionTLS12`, and use the client certificate the bank issues if it supports mutual TLS:\n```go\npool := x509.NewCertPool(); pool.AppendCertsFromPEM(bankCAPEM)\nbankClient := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{\n  TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{clientCert}}}}\n```\nSign each batch (detached signature or HMAC agreed with the bank) and record the batch hash at approval, so the bank and the reconciliation can check the file is the one approved (profile invariant \"totals sent to the bank equal approved totals\").\n\n**Workaround:** route bank traffic through an egress proxy that validates the bank's certificate; compare the bank's received-batch totals with the approved totals before each payment date.\n\n**Verification:** the lab test above fails with a certificate error; `grep -R InsecureSkipVerify` finds nothing."
+              },
+              "properties": {
+                "security-severity": "10.0",
+                "cvss-base-score": "7.6",
+                "tags": [
+                  "security",
+                  "CWE-295",
+                  "priority:Critical-Silent",
+                  "impact:MI4",
+                  "owasp:A02 Cryptographic Failures",
+                  "attack:T1557",
+                  "attack:T1040"
+                ],
+                "precision": "very-high"
+              }
+            },
+            {
+              "id": "F-404",
+              "name": "SalaryAdjustmentLimitChecksOnlyTheUpperBoundOfAnInt32Truncat",
+              "shortDescription": {
+                "text": "Salary adjustment limit checks only the upper bound of an int32-truncated amount (POST /api/payroll/adjust, adjustSalary)"
+              },
+              "fullDescription": {
+                "text": "A payroll officer can change any employee's monthly salary, including their own, without anyone else approving it, and the \"approval limit\" meant to stop large changes does not work. The limit is checked once per request against a value squeezed into 32 bits, has no lower bound, and has no running total, so it can be passed by repeating small adjustments, by sending a large negative amount, or by sending a huge number that wraps around to a different value. Nothing records who made the change."
+              },
+              "help": {
+                "text": "- Parse with the target size and range-check both bounds before any conversion: `v, err := strconv.ParseInt(s, 10, 64); if err != nil || v < -limit || v > limit { 400 }`; keep money in `int64` minor units end to end.\n- Route every adjustment through maker-checker: insert a `salary_adjustments` row (employee, amount, reason, requested_by, status `pending`) and apply it only when a different user approves it, in one transaction that also writes the audit event. Enforce `requested_by <> approved_by` and refuse adjustments where `employee_id = requester's employee id`.\n- Apply the approval limit to the cumulative change per employee per period, not per request.\n- Check the error and `RowsAffected` of the UPDATE; return 404 for an unknown employee.",
+                "markdown": "**Fix:** - Parse with the target size and range-check both bounds before any conversion: `v, err := strconv.ParseInt(s, 10, 64); if err != nil || v < -limit || v > limit { 400 }`; keep money in `int64` minor units end to end.\n- Route every adjustment through maker-checker: insert a `salary_adjustments` row (employee, amount, reason, requested_by, status `pending`) and apply it only when a different user approves it, in one transaction that also writes the audit event. Enforce `requested_by <> approved_by` and refuse adjustments where `employee_id = requester's employee id`.\n- Apply the approval limit to the cumulative change per employee per period, not per request.\n- Check the error and `RowsAffected` of the UPDATE; return 404 for an unknown employee.\n\n**Workaround:** remove the `payroll_officer` grant from all but named staff, add a database trigger that copies every change of `salaries.monthly_cents` (old, new, session user, time) to an append-only table, and review it before each run.\n\n**Verification:** steps 2 and 3 return 400; step 1 creates pending requests that do not change the salary until a second officer approves; each change produces an audit record with actor and before/after values."
+              },
+              "properties": {
+                "security-severity": "10.0",
+                "cvss-base-score": "6.9",
+                "tags": [
+                  "security",
+                  "CWE-190",
+                  "priority:Critical-Silent",
+                  "impact:MI4",
+                  "owasp:A04 Insecure Design",
+                  "attack:T1565"
+                ],
+                "precision": "very-high"
+              }
+            },
+            {
+              "id": "F-403",
+              "name": "PayrollRunApprovalDoesNotRefuseTheOfficerWhoPreparedTheRunPo",
+              "shortDescription": {
+                "text": "Payroll run approval does not refuse the officer who prepared the run (POST /api/payroll/approve, approvePayroll)"
+              },
+              "fullDescription": {
+                "text": "The code's own comment says a payroll run must be prepared by one officer and approved by a different one. The approval handler does not enforce this: any payroll officer can approve any run in the `prepared` state, including a run they prepared themselves. One person can therefore both create and release a payroll, for example one that pays a ghost employee."
+              },
+              "help": {
+                "text": "enforce maker-checker inside the statement and check the result:\n```go\nres, err := db.ExecContext(r.Context(),\n  `UPDATE payroll_runs SET status='approved', approved_by=$1, approved_at=now()\n    WHERE id=$2 AND status='prepared' AND prepared_by <> $1`, user.ID, runID)\nif err != nil { ...500... }\nif n, _ := res.RowsAffected(); n == 0 { http.Error(w, \"not approvable by you\", http.StatusForbidden); return }\n```\nAdd a database constraint as a second line of defence: `CHECK (approved_by IS NULL OR approved_by <> prepared_by)` on `payroll_runs`. Write an audit event (run id, preparer, approver, totals hash) on every approval. Consider a distinct `payroll_approver` role so preparing and approving are different permissions.",
+                "markdown": "**Fix:** enforce maker-checker inside the statement and check the result:\n```go\nres, err := db.ExecContext(r.Context(),\n  `UPDATE payroll_runs SET status='approved', approved_by=$1, approved_at=now()\n    WHERE id=$2 AND status='prepared' AND prepared_by <> $1`, user.ID, runID)\nif err != nil { ...500... }\nif n, _ := res.RowsAffected(); n == 0 { http.Error(w, \"not approvable by you\", http.StatusForbidden); return }\n```\nAdd a database constraint as a second line of defence: `CHECK (approved_by IS NULL OR approved_by <> prepared_by)` on `payroll_runs`. Write an audit event (run id, preparer, approver, totals hash) on every approval. Consider a distinct `payroll_approver` role so preparing and approving are different permissions.\n\n**Workaround:** before each payroll run is transmitted, a manual check that `approved_by <> prepared_by` for the run, signed off by finance; alert on any row where they are equal.\n\n**Verification:** step 1 returns 403 and leaves the run `prepared`; a direct SQL update setting `approved_by = prepared_by` is rejected by the constraint."
+              },
+              "properties": {
+                "security-severity": "9.0",
+                "cvss-base-score": "6.9",
+                "tags": [
+                  "security",
+                  "CWE-285",
+                  "priority:Critical",
+                  "impact:MI4",
+                  "owasp:A01 Broken Access Control",
+                  "attack:T1068",
+                  "attack:T1213",
+                  "attack:T1565"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-501",
+              "name": "PasswordResetTokenIsA6DigitMathRandValueSeededFromTheClockPo",
+              "shortDescription": {
+                "text": "Password reset token is a 6-digit math/rand value seeded from the clock (POST /api/auth/reset, requestPasswordReset)"
+              },
+              "fullDescription": {
+                "text": "Password reset codes are six-digit numbers (one million possibilities) produced by Go's non-cryptographic random generator, re-seeded with the current time on every request, valid for a full day and stored in plain text. Anyone on the internet can request a reset for any e-mail address; if the step that accepts the code does not strictly limit attempts, an attacker can guess the code and take over the account, including a payroll officer's."
+              },
+              "help": {
+                "text": "generate 32 bytes with `crypto/rand` and send them base64url-encoded; store only `SHA-256(token)`; expiry 15–30 minutes; single use; invalidate earlier tokens for the same account; restrict the route to POST; rate-limit requests per e-mail and per IP; on the confirm endpoint, compare hashes with `subtle.ConstantTimeCompare` and lock after a small number of failures. Require MFA re-enrolment or a second factor for privileged roles after a reset.\n```go\nb := make([]byte, 32)\nif _, err := rand.Read(b); err != nil { http.Error(w, \"error\", 500); return } // crypto/rand\ntoken := base64.RawURLEncoding.EncodeToString(b)\nsum := sha256.Sum256([]byte(token))\ndb.ExecContext(ctx, \"INSERT INTO password_resets(email, token_hash, expires_at) VALUES ($1,$2, now()+interval '20 minutes')\", email, hex.EncodeToString(sum[:]))\n```",
+                "markdown": "**Fix:** generate 32 bytes with `crypto/rand` and send them base64url-encoded; store only `SHA-256(token)`; expiry 15–30 minutes; single use; invalidate earlier tokens for the same account; restrict the route to POST; rate-limit requests per e-mail and per IP; on the confirm endpoint, compare hashes with `subtle.ConstantTimeCompare` and lock after a small number of failures. Require MFA re-enrolment or a second factor for privileged roles after a reset.\n```go\nb := make([]byte, 32)\nif _, err := rand.Read(b); err != nil { http.Error(w, \"error\", 500); return } // crypto/rand\ntoken := base64.RawURLEncoding.EncodeToString(b)\nsum := sha256.Sum256([]byte(token))\ndb.ExecContext(ctx, \"INSERT INTO password_resets(email, token_hash, expires_at) VALUES ($1,$2, now()+interval '20 minutes')\", email, hex.EncodeToString(sum[:]))\n```\n\n**Workaround:** at the proxy, rate-limit `/api/auth/reset` and the confirm endpoint (e.g. 5 per hour per address and per IP); disable self-service reset for `payroll_officer` accounts.\n\n**Verification:** tokens are ≥ 128 bits, stored hashed, expire in ≤ 30 minutes; the 6th wrong attempt is refused; `grep math/rand` finds no use for security values."
+              },
+              "properties": {
+                "security-severity": "8.3",
+                "cvss-base-score": "8.3",
+                "tags": [
+                  "security",
+                  "CWE-330",
+                  "priority:High",
+                  "impact:MI2",
+                  "owasp:A02 Cryptographic Failures",
+                  "attack:T1552",
+                  "attack:T1606"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-301",
+              "name": "PayslipLookupByIdWithoutAnOwnershipCheckGetApiPayslipsIdGetp",
+              "shortDescription": {
+                "text": "Payslip lookup by id without an ownership check (GET /api/payslips/{id}, getPayslip)"
+              },
+              "fullDescription": {
+                "text": "Any logged-in employee can open any other employee's payslip (pay period, gross and net pay) by putting its id in the URL. The handler loads the payslip by id alone and never compares the payslip's owner with the employee who is logged in."
+              },
+              "help": {
+                "text": "put the owner in the query, taken from the session, never from the request:\n```go\nerr := db.QueryRowContext(r.Context(),\n    \"SELECT id, employee_id, period, gross, net FROM payslips WHERE id = $1 AND employee_id = $2\",\n    id, user.EmployeeID).Scan(...)\n```\nIf HR or payroll roles must read other payslips, add an explicit role check and log each such read. Use random (UUIDv4) payslip ids as defence in depth, not as the control.",
+                "markdown": "**Fix:** put the owner in the query, taken from the session, never from the request:\n```go\nerr := db.QueryRowContext(r.Context(),\n    \"SELECT id, employee_id, period, gross, net FROM payslips WHERE id = $1 AND employee_id = $2\",\n    id, user.EmployeeID).Scan(...)\n```\nIf HR or payroll roles must read other payslips, add an explicit role check and log each such read. Use random (UUIDv4) payslip ids as defence in depth, not as the control.\n\n**Workaround:** none at the proxy that is reliable; ship the one-line query change.\n\n**Verification:** step 2 returns 404, and the response time and body for an existing-but-foreign id match those for a non-existent id."
+              },
+              "properties": {
+                "security-severity": "7.1",
+                "cvss-base-score": "7.1",
+                "tags": [
+                  "security",
+                  "CWE-639",
+                  "priority:High",
+                  "impact:MI2",
+                  "owasp:A01 Broken Access Control",
+                  "attack:T1068",
+                  "attack:T1213",
+                  "attack:T1565"
+                ],
+                "precision": "very-high"
+              }
+            },
+            {
+              "id": "F-402",
+              "name": "PathTraversalInPayslipDownloadThroughFilepathJoinOnTheFilePa",
+              "shortDescription": {
+                "text": "Path traversal in payslip download through filepath.Join on the file parameter (GET /api/payslips/download)"
+              },
+              "fullDescription": {
+                "text": "The payslip download joins the `file` query parameter onto the employee's own folder without checking that the result stays inside it. A logged-in employee can ask for `../<other employee id>/2026-11.pdf` and receive a colleague's payslip PDF, or ask for any file the server process can read elsewhere on the host."
+              },
+              "help": {
+                "text": "accept only a base file name matching the expected pattern, and open it under a root that refuses escapes:\n```go\nname := r.URL.Query().Get(\"file\")\nif !regexp.MustCompile(`^\\d{4}-\\d{2}\\.pdf$`).MatchString(name) { http.Error(w, \"bad file\", 400); return }\nroot, err := os.OpenRoot(filepath.Join(payslipDir, user.EmployeeID)) // Go 1.24+\nif err != nil { http.NotFound(w, r); return }\ndefer root.Close()\nf, err := root.Open(name)\nif err != nil { http.NotFound(w, r); return }\ndefer f.Close()\nst, _ := f.Stat()\nhttp.ServeContent(w, r, name, st.ModTime(), f)\n```\nOn Go < 1.24, use `filepath.Base(name)` plus a prefix check after `filepath.Join`. Do not use `http.ServeFile` on user-influenced paths (it lists directories). Better still, look the file up from a `payslips` row owned by `user.EmployeeID` (see F-301) and serve its stored path.",
+                "markdown": "**Fix:** accept only a base file name matching the expected pattern, and open it under a root that refuses escapes:\n```go\nname := r.URL.Query().Get(\"file\")\nif !regexp.MustCompile(`^\\d{4}-\\d{2}\\.pdf$`).MatchString(name) { http.Error(w, \"bad file\", 400); return }\nroot, err := os.OpenRoot(filepath.Join(payslipDir, user.EmployeeID)) // Go 1.24+\nif err != nil { http.NotFound(w, r); return }\ndefer root.Close()\nf, err := root.Open(name)\nif err != nil { http.NotFound(w, r); return }\ndefer f.Close()\nst, _ := f.Stat()\nhttp.ServeContent(w, r, name, st.ModTime(), f)\n```\nOn Go < 1.24, use `filepath.Base(name)` plus a prefix check after `filepath.Join`. Do not use `http.ServeFile` on user-influenced paths (it lists directories). Better still, look the file up from a `payslips` row owned by `user.EmployeeID` (see F-301) and serve its stored path.\n\n**Workaround:** at the reverse proxy, reject `file` values containing `/`, `\\` or `..` (URL-decoded).\n\n**Verification:** steps 2–3 return 400 or 404; step 1 still works."
+              },
+              "properties": {
+                "security-severity": "7.1",
+                "cvss-base-score": "7.1",
+                "tags": [
+                  "security",
+                  "CWE-22",
+                  "priority:High",
+                  "impact:MI3",
+                  "owasp:A01 Broken Access Control",
+                  "attack:T1190",
+                  "attack:T1505.003",
+                  "attack:T1083"
+                ],
+                "precision": "very-high"
+              }
+            },
+            {
+              "id": "F-405",
+              "name": "NetHttpPprofDebugHandlersRegisteredOnThePublicListenerWithou",
+              "shortDescription": {
+                "text": "net/http/pprof debug handlers registered on the public listener without authentication (main.go, /debug/pprof/)"
+              },
+              "fullDescription": {
+                "text": "Importing `net/http/pprof` silently adds Go's profiling pages under `/debug/pprof/` to the default router, and the service serves that router to everyone on port 8080. Anyone who can reach the API can download internal diagnostics (the process command line, every goroutine's stack, heap and allocation profiles) and can trigger CPU profiles and execution traces that slow the service down."
+              },
+              "help": {
+                "text": "remove the blank import from the production binary. If profiling is needed, register the handlers explicitly on a separate `http.ServeMux` bound to `127.0.0.1:6060` (or behind an admin-only authenticated route), and serve the public API from its own mux, not `DefaultServeMux`:\n```go\nmux := http.NewServeMux()   // public routes only\n// debug: dbg := http.NewServeMux(); dbg.HandleFunc(\"/debug/pprof/\", pprof.Index); go http.ListenAndServe(\"127.0.0.1:6060\", dbg)\n```",
+                "markdown": "**Fix:** remove the blank import from the production binary. If profiling is needed, register the handlers explicitly on a separate `http.ServeMux` bound to `127.0.0.1:6060` (or behind an admin-only authenticated route), and serve the public API from its own mux, not `DefaultServeMux`:\n```go\nmux := http.NewServeMux()   // public routes only\n// debug: dbg := http.NewServeMux(); dbg.HandleFunc(\"/debug/pprof/\", pprof.Index); go http.ListenAndServe(\"127.0.0.1:6060\", dbg)\n```\n\n**Workaround:** block `/debug/` at the reverse proxy.\n\n**Verification:** `GET /debug/pprof/` on the public port returns 404; `go list -deps` of the production build does not include `net/http/pprof` unless the debug listener is deliberately on localhost."
+              },
+              "properties": {
+                "security-severity": "6.9",
+                "cvss-base-score": "6.9",
+                "tags": [
+                  "security",
+                  "CWE-489",
+                  "priority:Medium",
+                  "impact:MI1",
+                  "owasp:A05 Security Misconfiguration",
+                  "attack:T1190"
+                ],
+                "precision": "very-high"
+              }
+            },
+            {
+              "id": "F-406",
+              "name": "DefaultHttpListenandserveWithoutTimeoutsAndUnboundedIoReadal",
+              "shortDescription": {
+                "text": "Default http.ListenAndServe without timeouts and unbounded io.ReadAll on the webhook body (main.go, webhook.go)"
+              },
+              "fullDescription": {
+                "text": "The API runs on Go's default server settings, which have no time limits for reading headers or bodies, and the unauthenticated bank webhook reads the whole request body into memory with no size limit. A single client on the internet can hold many connections open by sending headers very slowly, or send a very large body to the webhook, and exhaust connections or memory so that staff cannot use the payroll service."
+              },
+              "help": {
+                "text": "```go\nsrv := &http.Server{Addr: \":8080\", Handler: mux,\n  ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,\n  WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}\nlog.Fatal(srv.ListenAndServe())\n// in bankWebhook:\nr.Body = http.MaxBytesReader(w, r.Body, 1<<20)\nbody, err := io.ReadAll(r.Body); if err != nil { http.Error(w, \"too large\", http.StatusRequestEntityTooLarge); return }\n```",
+                "markdown": "**Fix:** ```go\nsrv := &http.Server{Addr: \":8080\", Handler: mux,\n  ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,\n  WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}\nlog.Fatal(srv.ListenAndServe())\n// in bankWebhook:\nr.Body = http.MaxBytesReader(w, r.Body, 1<<20)\nbody, err := io.ReadAll(r.Body); if err != nil { http.Error(w, \"too large\", http.StatusRequestEntityTooLarge); return }\n```\n\n**Workaround:** set header/body timeouts and a body size limit at the reverse proxy.\n\n**Verification:** both lab tests above behave as described after the fix."
+              },
+              "properties": {
+                "security-severity": "6.9",
+                "cvss-base-score": "6.9",
+                "tags": [
+                  "security",
+                  "CWE-400",
+                  "priority:Medium",
+                  "impact:MI1",
+                  "owasp:A04 Insecure Design",
+                  "attack:T1499"
+                ],
+                "precision": "very-high"
+              }
+            },
+            {
+              "id": "F-1001",
+              "name": "PostgresqlDriverReplacedByAnUnreviewedForkAndNoGoSumCommitte",
+              "shortDescription": {
+                "text": "PostgreSQL driver replaced by an unreviewed fork and no go.sum committed (go.mod replace github.com/lib/pq)"
+              },
+              "fullDescription": {
+                "text": "The project says it uses the well-known PostgreSQL driver `lib/pq`, but a `replace` line swaps it for a copy at a different address (`example.com/forks/pq`) pinned only to a commit pseudo-version, and the repository has no `go.sum` file recording the expected checksums. The code that sees every query, every salary row and the database login is therefore whatever that fork contains, and nobody can show it was reviewed or that the build used the same copy each time."
+              },
+              "help": {
+                "text": "remove the `replace` and use upstream `github.com/lib/pq` (or `github.com/jackc/pgx/v5`), or, if a fork is truly needed, host it in the organisation's own repository, record why in the repo, review its diff against upstream, and pin it. Commit `go.sum`. Build in CI with `GOFLAGS=-mod=readonly`, keep `GOSUMDB` on, run `govulncheck ./...`, and publish a CycloneDX SBOM with each release.",
+                "markdown": "**Fix:** remove the `replace` and use upstream `github.com/lib/pq` (or `github.com/jackc/pgx/v5`), or, if a fork is truly needed, host it in the organisation's own repository, record why in the repo, review its diff against upstream, and pin it. Commit `go.sum`. Build in CI with `GOFLAGS=-mod=readonly`, keep `GOSUMDB` on, run `govulncheck ./...`, and publish a CycloneDX SBOM with each release.\n\n**Workaround:** vendor the currently deployed driver (`go mod vendor`), diff it against upstream lib/pq v1.10.9, and build from the vendored copy until the replacement ships.\n\n**Verification:** `go.mod` has no `replace` to an external fork; `go.sum` is present; `go mod verify` reports \"all modules verified\"; the SBOM lists the upstream driver."
+              },
+              "properties": {
+                "security-severity": "6.3",
+                "cvss-base-score": "6.3",
+                "tags": [
+                  "security",
+                  "CWE-1357",
+                  "priority:Medium",
+                  "impact:MI2",
+                  "owasp:A06 Vulnerable and Outdated Components",
+                  "attack:T1190",
+                  "attack:T1195.001"
+                ],
+                "precision": "very-high"
+              }
+            },
+            {
+              "id": "F-503",
+              "name": "BankWebhookSignatureCheckFailsOpenWithAnUnsetKeyAndHasNoRepl",
+              "shortDescription": {
+                "text": "Bank webhook signature check fails open with an unset key and has no replay protection (POST /webhooks/bank, bankWebhook)"
+              },
+              "fullDescription": {
+                "text": "The endpoint the bank calls to confirm salary transfers checks an HMAC signature, but (a) if the `BANK_WEBHOOK_KEY` environment variable is missing, the key is empty and anyone can compute a valid signature; (b) a genuine message can be sent again later and is accepted again, because nothing in it is checked for freshness or uniqueness; (c) the signature is compared with `!=`, not in constant time. A forged confirmation marks transfers as paid when they were not; a replayed one re-applies an old confirmation, for example after the transfer was later returned or reversed."
+              },
+              "help": {
+                "text": "load the key once at start-up and exit if it is missing or shorter than 32 bytes; include a timestamp and a unique event id in the signed payload (or headers covered by the signature), reject messages older than 5 minutes and event ids already processed (unique index); compare with `hmac.Equal`; limit the body with `http.MaxBytesReader`; accept only POST.\n```go\nsig, err := hex.DecodeString(r.Header.Get(\"X-Signature\"))\nif err != nil || !hmac.Equal(sig, mac.Sum(nil)) { http.Error(w, \"bad signature\", 401); return }\n```\nReconcile each confirmation with the bank's statement before marking a payroll run as settled.",
+                "markdown": "**Fix:** load the key once at start-up and exit if it is missing or shorter than 32 bytes; include a timestamp and a unique event id in the signed payload (or headers covered by the signature), reject messages older than 5 minutes and event ids already processed (unique index); compare with `hmac.Equal`; limit the body with `http.MaxBytesReader`; accept only POST.\n```go\nsig, err := hex.DecodeString(r.Header.Get(\"X-Signature\"))\nif err != nil || !hmac.Equal(sig, mac.Sum(nil)) { http.Error(w, \"bad signature\", 401); return }\n```\nReconcile each confirmation with the bank's statement before marking a payroll run as settled.\n\n**Workaround:** confirm `BANK_WEBHOOK_KEY` is set in every environment; restrict `/webhooks/bank` at the proxy to the bank's published source addresses.\n\n**Verification:** steps 1 and 2 fail as described; a body over the limit returns 413."
+              },
+              "properties": {
+                "security-severity": "6.3",
+                "cvss-base-score": "6.3",
+                "tags": [
+                  "security",
+                  "CWE-345",
+                  "priority:Medium",
+                  "impact:MI2",
+                  "owasp:A08 Software and Data Integrity Failures",
+                  "attack:T1195",
+                  "attack:T1565"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-504",
+              "name": "DatabaseConnectionStringDisablesTlsMainGoSqlOpenSslmodeDisab",
+              "shortDescription": {
+                "text": "Database connection string disables TLS (main.go, sql.Open sslmode=disable)"
+              },
+              "fullDescription": {
+                "text": "The API connects to its PostgreSQL database with encryption explicitly turned off. Everything exchanged with the database (salaries, payslips, reset tokens, and the database login exchange) crosses the network in clear text, so anyone able to observe or tamper with that internal network segment can read or alter it."
+              },
+              "help": {
+                "text": "use `sslmode=verify-full` with the database server's CA (`sslrootcert=/etc/payroll/db-ca.pem`) and enable `ssl = on` on the server with `hostssl` rules only in `pg_hba.conf` for the `payroll` user. Keep the DSN in configuration (environment or secret store), not in code.",
+                "markdown": "**Fix:** use `sslmode=verify-full` with the database server's CA (`sslrootcert=/etc/payroll/db-ca.pem`) and enable `ssl = on` on the server with `hostssl` rules only in `pg_hba.conf` for the `payroll` user. Keep the DSN in configuration (environment or secret store), not in code.\n\n**Workaround:** put API and database on a dedicated, encrypted network (for example a WireGuard or service-mesh mTLS link) with no other workloads.\n\n**Verification:** the capture shows only TLS; a connection with `sslmode=disable` is refused by `pg_hba.conf`."
+              },
+              "properties": {
+                "security-severity": "6.0",
+                "cvss-base-score": "6.0",
+                "tags": [
+                  "security",
+                  "CWE-319",
+                  "priority:Medium",
+                  "impact:MI1",
+                  "owasp:A02 Cryptographic Failures",
+                  "attack:T1557",
+                  "attack:T1040"
+                ],
+                "precision": "very-high"
+              }
+            },
+            {
+              "id": "F-001",
+              "name": "NoAuditRecordWrittenByAnyHandlerForApprovalsSalaryChangesPay",
+              "shortDescription": {
+                "text": "No audit record written by any handler for approvals, salary changes, payslip reads or resets (all API handlers)"
+              },
+              "fullDescription": {
+                "text": "The application keeps no record of who did what. Approving a payroll run, changing a salary, reading a payslip, requesting a password reset and receiving a bank confirmation all happen without any log or audit entry, and database errors on these actions are either discarded or answered to the caller without being recorded. If money is moved wrongly or data is read by the wrong person, the organisation cannot reconstruct who did it or when from the application."
+              },
+              "help": {
+                "text": "add one audit function used by every state-changing and sensitive-read handler, written in the same transaction as the change:\n```go\nfunc audit(ctx context.Context, tx *sql.Tx, actor, action, object string, before, after any) error {\n    _, err := tx.ExecContext(ctx, `INSERT INTO audit_log(at, actor, action, object, before, after, request_id)\n        VALUES (now(), $1, $2, $3, $4, $5, $6)`, actor, action, object, toJSON(before), toJSON(after), requestID(ctx))\n    return err\n}\n```\nGrant the application user `INSERT` only on `audit_log` (no `UPDATE`/`DELETE`), ship the log off-host, and chain or sign entries (hash of previous entry) so deletions are evident. Add structured logging (`log/slog`) for authentication events and errors; check every `db.Exec` error and `RowsAffected`.",
+                "markdown": "**Fix:** add one audit function used by every state-changing and sensitive-read handler, written in the same transaction as the change:\n```go\nfunc audit(ctx context.Context, tx *sql.Tx, actor, action, object string, before, after any) error {\n    _, err := tx.ExecContext(ctx, `INSERT INTO audit_log(at, actor, action, object, before, after, request_id)\n        VALUES (now(), $1, $2, $3, $4, $5, $6)`, actor, action, object, toJSON(before), toJSON(after), requestID(ctx))\n    return err\n}\n```\nGrant the application user `INSERT` only on `audit_log` (no `UPDATE`/`DELETE`), ship the log off-host, and chain or sign entries (hash of previous entry) so deletions are evident. Add structured logging (`log/slog`) for authentication events and errors; check every `db.Exec` error and `RowsAffected`.\n\n**Workaround:** enable `pgaudit` (or row-level triggers into an append-only table) on `salaries`, `payroll_runs`, `payslips` and `password_resets`, and forward the database log to the SIEM.\n\n**Verification:** the retest above produces one tamper-evident record per action; a `DELETE FROM audit_log` as the application user is refused."
+              },
+              "properties": {
+                "security-severity": "5.1",
+                "cvss-base-score": "5.1",
+                "tags": [
+                  "security",
+                  "CWE-778",
+                  "priority:Medium",
+                  "impact:MI2",
+                  "owasp:A09 Security Logging and Monitoring Failures",
+                  "attack:T1070",
+                  "attack:T1562"
+                ],
+                "precision": "very-high"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "F-401",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "daf20b5a558dd1bffaa36b5618a49ae6"
+          },
+          "level": "error",
+          "message": {
+            "text": "[Critical-Silent/MI4] SQL injection in employee search through fmt.Sprintf (GET /api/employees/search, search.go)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "search.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "search.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 16
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 23
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-7",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-502",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "d9f0066706d79b0dcc709aaef47877b3"
+          },
+          "level": "error",
+          "message": {
+            "text": "[Critical-Silent/MI4] Bank salary-batch client disables TLS certificate verification (bank.go, bankClient InsecureSkipVerify)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "bank.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 11
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "bank.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 16
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-7",
+            "cvss_vector": "CVSS:4.0/AV:A/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-404",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "3da197574c32bee426e5ea716d2bb19a"
+          },
+          "level": "error",
+          "message": {
+            "text": "[Critical-Silent/MI4] Salary adjustment limit checks only the upper bound of an int32-truncated amount (POST /api/payroll/adjust, adjustSalary)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "payroll.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 23
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 25
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-7",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-403",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "9ce2ec20730a4e88d623051cc109a308"
+          },
+          "level": "error",
+          "message": {
+            "text": "[Critical/MI4] Payroll run approval does not refuse the officer who prepared the run (POST /api/payroll/approve, approvePayroll)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "payroll.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 11
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 24
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-7",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-501",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "98f41f2ecab9fbe7df2e59c179ee4dfd"
+          },
+          "level": "error",
+          "message": {
+            "text": "[High/MI2] Password reset token is a 6-digit math/rand value seeded from the clock (POST /api/auth/reset, requestPasswordReset)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "auth.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 48
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 26
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-30",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:H/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-301",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "8d847af2274c41dca3263b1f852d7c8f"
+          },
+          "level": "error",
+          "message": {
+            "text": "[High/MI2] Payslip lookup by id without an ownership check (GET /api/payslips/{id}, getPayslip)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "payslips.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 14
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 21
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-30",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-402",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "17dc35bec0331b87f61f44550f91d203"
+          },
+          "level": "error",
+          "message": {
+            "text": "[High/MI3] Path traversal in payslip download through filepath.Join on the file parameter (GET /api/payslips/download)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "payslips.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 27
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 22
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-30",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-405",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "57c10eb4306ed804d5b5bf3c193c49a7"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI1] net/http/pprof debug handlers registered on the public listener without authentication (main.go, /debug/pprof/)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 8
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 21
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "30-90",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:L/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-406",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "cbcdebfcba2e65d61b3950c9959c82dc"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI1] Default http.ListenAndServe without timeouts and unbounded io.ReadAll on the webhook body (main.go, webhook.go)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 28
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "webhook.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 15
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "30-90",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-1001",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "f607a272296856dc53987241a8c8e7d3"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI2] PostgreSQL driver replaced by an unreviewed fork and no go.sum committed (go.mod replace github.com/lib/pq)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "go.mod",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 6
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead / Release manager",
+            "proof_level": "P1",
+            "window": "30-90",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-503",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "54a0399c07ddb4a0355b62e9619c6c05"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI2] Bank webhook signature check fails open with an unset key and has no replay protection (POST /webhooks/bank, bankWebhook)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "webhook.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 14
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "30-90",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-504",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "e7df17ca141c2df1054583aef4da2edd"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI1] Database connection string disables TLS (main.go, sql.Open sslmode=disable)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 17
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead / DBA",
+            "proof_level": "P1",
+            "window": "30-90",
+            "cvss_vector": "CVSS:4.0/AV:A/AC:L/AT:P/PR:N/UI:N/VC:H/VI:L/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-001",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "5febc71416ed9af16969b78a63422b5b"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI2] No audit record written by any handler for approvals, salary changes, payslip reads or resets (all API handlers)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "payroll.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 11
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "payroll.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 23
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "payslips.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 14
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "auth.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 48
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "webhook.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 14
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 15
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "30-90",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N"
+          }
+        }
+      ],
+      "properties": {
+        "profile": "gov-finance",
+        "depth": "standard",
+        "mode": "local"
+      }
+    }
+  ]
+}

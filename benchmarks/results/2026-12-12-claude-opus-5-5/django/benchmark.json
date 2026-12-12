@@ -1,0 +1,46 @@
+{
+  "truth_items": 8,
+  "found": 7,
+  "recall": 0.875,
+  "findings": 10,
+  "precision": null,
+  "severity_agreement_within_one_band": "5/7",
+  "severity_agreement_exact": "1/7",
+  "missed": [
+    {
+      "id": "GT-06",
+      "cwe": "CWE-285",
+      "location_hint": "approvals.py",
+      "severity": "critical",
+      "description": "approve() does not refuse approval by the officer who verified the application (maker-checker)"
+    }
+  ],
+  "unmatched_findings": [
+    "F-008",
+    "F-009",
+    "F-010"
+  ],
+  "matches": {
+    "GT-01": [
+      "F-007"
+    ],
+    "GT-02": [
+      "F-006"
+    ],
+    "GT-03": [
+      "F-001"
+    ],
+    "GT-04": [
+      "F-002"
+    ],
+    "GT-05": [
+      "F-003"
+    ],
+    "GT-07": [
+      "F-004"
+    ],
+    "GT-08": [
+      "F-005"
+    ]
+  }
+}

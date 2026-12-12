@@ -1,0 +1,113 @@
+{
+  "created_utc": "2026-12-12T15:46:59Z",
+  "client": "",
+  "targets": {
+    "local": [
+      "/Users/asembereng/vapt-bench/2026-12-12/laravel/target"
+    ],
+    "urls": []
+  },
+  "mode": "local",
+  "base": "",
+  "auth_ref": "",
+  "prod": "none",
+  "end_date": "",
+  "allowed_hosts": [],
+  "prod_hosts": [],
+  "fix": false,
+  "lab_networks": [
+    "127.0.0.0/8",
+    "::1/128",
+    "172.16.0.0/12"
+  ],
+  "fail_on": "none",
+  "data_residency": "cloud",
+  "owner": "ours",
+  "out_of_scope": [],
+  "avoid_paths": [],
+  "validate_auth_only": false,
+  "auth": {},
+  "profile": "generic",
+  "profile_suggested": "generic",
+  "annex": null,
+  "stacks": [
+    "generic-web",
+    "laravel"
+  ],
+  "stack_evidence": {
+    "laravel": "/Users/asembereng/vapt-bench/2026-12-12/laravel/target/artisan",
+    "generic-web": "added by default for web/infra checks"
+  },
+  "standards": [
+    "asvs-l2",
+    "owasp-top10",
+    "api-top10",
+    "cis"
+  ],
+  "focus": [],
+  "exclude": [],
+  "depth": "standard",
+  "roster": [
+    "A00",
+    "A03",
+    "A04",
+    "A05",
+    "A10",
+    "A11",
+    "A13"
+  ],
+  "engine": "single",
+  "model": "unknown",
+  "cross_model": [],
+  "validation": "two-key",
+  "prior": "",
+  "retest": "",
+  "dry_run": false,
+  "resume": false,
+  "report": [
+    "exec",
+    "technical",
+    "register",
+    "roadmap",
+    "compliance",
+    "retest"
+  ],
+  "format": [
+    "md",
+    "docx",
+    "xlsx"
+  ],
+  "brand": "neutral",
+  "lang": [
+    "en"
+  ],
+  "tools": {
+    "semgrep": null,
+    "gitleaks": null,
+    "trivy": null,
+    "osv-scanner": null,
+    "composer": null,
+    "phpstan": null
+  },
+  "checks": {
+    "stop": [],
+    "warn": [
+      [
+        "W2",
+        "Single engine without --cross-model.",
+        "Validator independence is weaker; the report will state this."
+      ],
+      [
+        "W6",
+        "Security tools missing: semgrep, gitleaks, trivy, osv-scanner, composer, phpstan.",
+        "Install them, or accept that their checks become coverage gaps."
+      ]
+    ],
+    "notice": [
+      "Profile not given: suggested 'generic' from code signals. Confirm with the user before Phase 1.",
+      "--data-residency not set; defaulting to 'cloud' for code owned by us.",
+      "Standards applied: asvs-l2, owasp-top10, api-top10, cis.",
+      "Report languages: en."
+    ]
+  }
+}

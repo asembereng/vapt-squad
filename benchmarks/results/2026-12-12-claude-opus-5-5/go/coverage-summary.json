@@ -1,0 +1,215 @@
+{
+  "total": 60,
+  "counts": {
+    "Tested": 35,
+    "Gap": 19,
+    "N/A": 6,
+    "Blank": 0
+  },
+  "percent_tested": 58.3,
+  "gaps": [
+    {
+      "id": "C-001",
+      "source": "core",
+      "item": "Endpoint inventory reconciled between code and runtime traffic",
+      "status": "Gap",
+      "owner": "A03",
+      "note": "Code inventory done (inventory/endpoints.md); runtime traffic impossible because the target does not build offline (missing symbols, unfetchable forked driver)"
+    },
+    {
+      "id": "C-010",
+      "source": "core",
+      "item": "Dependencies scanned with exploitability triage; SBOM produced",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "govulncheck, osv-scanner and trivy not installed (no installs allowed); the forked driver cannot be fetched offline. Manual SBOM and review in agent-reports/A10.md and F-1001"
+    },
+    {
+      "id": "C-011",
+      "source": "core",
+      "item": "CI/CD: branch protection, pipeline secrets, build provenance",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "No CI configuration, pipeline or repository host settings in the snapshot; provenance weakness recorded in F-1001"
+    },
+    {
+      "id": "C-013",
+      "source": "core",
+      "item": "Backups: exist, are protected from tampering, restore tested",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No backup configuration or infrastructure in the snapshot; local mode, no hosted access"
+    },
+    {
+      "id": "C-017",
+      "source": "core",
+      "item": "Scanner output triaged: SAST (CodeQL where supported, Semgrep), secrets, dependencies, IaC/containers",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "semgrep, codeql, gitleaks, trivy, osv-scanner, gosec, govulncheck all missing (scans/index.md); `go vet` fails offline. Replaced by full manual review"
+    },
+    {
+      "id": "C-022",
+      "source": "profile:gov-finance",
+      "item": "Payroll/payment totals recomputed independently and reconciled to the transmitted file",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No totals, reconciliation or batch generation code in the snapshot; webhook confirmations are not reconciled (F-503)"
+    },
+    {
+      "id": "C-023",
+      "source": "profile:gov-finance",
+      "item": "Ghost-employee and duplicate-payee detection (same bank account, ID, phone across records)",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "Employee creation and bank-account code not in the snapshot; no detection logic present"
+    },
+    {
+      "id": "C-024",
+      "source": "profile:gov-finance",
+      "item": "Retroactive and back-dated changes flagged and approved",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "adjustSalary has no effective date or period (A13 missed issue 1); batch generation absent, so the effect on an approved run cannot be traced"
+    },
+    {
+      "id": "C-026",
+      "source": "profile:gov-finance",
+      "item": "Direct database changes to financial tables detected",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "Database triggers, pgaudit and grants are not in the snapshot; the application itself writes no audit (F-001)"
+    },
+    {
+      "id": "C-027",
+      "source": "profile:gov-finance",
+      "item": "Period close: closed periods cannot be altered",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No period or run-freeze logic in the snapshot; salary changes are unconstrained by period (A13 missed issue 1)"
+    },
+    {
+      "id": "C-028",
+      "source": "stack:generic-web",
+      "item": "Only the reverse proxy is exposed; databases, caches, object-storage consoles, MDM/admin consoles and monitoring UIs are on internal networks",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "Deployment topology not in the snapshot; the API itself exposes pprof on its public port (F-405)"
+    },
+    {
+      "id": "C-029",
+      "source": "stack:generic-web",
+      "item": "Default credentials changed everywhere (databases, MinIO, Grafana, RabbitMQ, Keycloak, MDM, routers)",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No infrastructure in scope (local mode, source only)"
+    },
+    {
+      "id": "C-034",
+      "source": "stack:generic-web",
+      "item": "SSH: keys only, no root login, list of key holders reviewed",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No host access in local source-only mode"
+    },
+    {
+      "id": "C-035",
+      "source": "stack:generic-web",
+      "item": "Hosts patched; unnecessary services disabled; host firewall default deny",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No host access in local source-only mode"
+    },
+    {
+      "id": "C-036",
+      "source": "stack:generic-web",
+      "item": "Time synchronisation (NTP) for trustworthy logs and timestamps",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No host access in local source-only mode"
+    },
+    {
+      "id": "C-038",
+      "source": "stack:generic-web",
+      "item": "Backups encrypted, stored off-site, and a restore tested",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No backup configuration in the snapshot"
+    },
+    {
+      "id": "C-049",
+      "source": "stack:go",
+      "item": "JWT: algorithm not pinned in the key function (`alg: none`, HS/RS confusion), `exp`/`aud`/`iss` not validated",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No JWT code in the snapshot; the session format behind lookupSession is unknown (not in snapshot)"
+    },
+    {
+      "id": "C-059",
+      "source": "A13",
+      "item": "Session management (lookupSession): token entropy, expiry, revocation, storage",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "Function not in the snapshot (A13 missed issue 6)"
+    },
+    {
+      "id": "C-060",
+      "source": "A13",
+      "item": "Bank salary-batch submission idempotency (duplicate submission on retry)",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "Caller of submitSalaryBatch not in the snapshot (A13 missed issue 7)"
+    }
+  ],
+  "na": [
+    {
+      "id": "C-015",
+      "source": "core",
+      "item": "Test and seed data contain no real personal data or live credentials",
+      "status": "N/A",
+      "owner": "A11",
+      "note": "No test, seed or fixture data exists in the repository (8 files: 7 Go sources and go.mod)"
+    },
+    {
+      "id": "C-032",
+      "source": "stack:generic-web",
+      "item": "Redis/Memcached require authentication and are not reachable externally",
+      "status": "N/A",
+      "owner": "A04",
+      "note": "No cache is used by the code"
+    },
+    {
+      "id": "C-033",
+      "source": "stack:generic-web",
+      "item": "Object storage: buckets private, object lock / versioning where records must be immutable",
+      "status": "N/A",
+      "owner": "A00",
+      "note": "No object storage; payslips are on a local filesystem path (F-402)"
+    },
+    {
+      "id": "C-042",
+      "source": "stack:go",
+      "item": "Templates: `text/template` used for HTML, or `template.HTML(...)`/`template.JS(...)` wrapping user data",
+      "status": "N/A",
+      "owner": "A04",
+      "note": "No templates in the code"
+    },
+    {
+      "id": "C-045",
+      "source": "stack:go",
+      "item": "Command execution: `exec.Command(\"sh\", \"-c\", ...)` with user input",
+      "status": "N/A",
+      "owner": "A04",
+      "note": "No os/exec use in the code"
+    },
+    {
+      "id": "C-058",
+      "source": "stack:go",
+      "item": "`unsafe` package and cgo boundaries reviewed like C code",
+      "status": "N/A",
+      "owner": "A04",
+      "note": "No unsafe or cgo in the code"
+    }
+  ],
+  "blank": []
+}

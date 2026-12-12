@@ -1,0 +1,691 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "vapt-squad",
+          "informationUri": "https://github.com/asembereng/vapt-squad",
+          "version": "1.4.0",
+          "rules": [
+            {
+              "id": "F-001",
+              "name": "ApplicationviewsetReturnsAndModifiesEveryApplicationToAnyLog",
+              "shortDescription": {
+                "text": "ApplicationViewSet returns and modifies every application to any logged-in user (no object-level authorization)"
+              },
+              "fullDescription": {
+                "text": "The scholarship applications API is meant to let each applicant see and edit only their own application, as its own docstring says. The code does not do this. The only check is that the caller is logged in. Any registered applicant can therefore list every application in the system, read other applicants' personal statements and award amounts, and change or delete other people's applications. Nothing in the code records who made such changes."
+              },
+              "help": {
+                "text": "Scope the queryset to the caller and add an explicit object permission:\n```python\nfrom rest_framework.permissions import BasePermission, IsAuthenticated\n\nclass IsOwner(BasePermission):\n    def has_object_permission(self, request, view, obj):\n        return obj.applicant_id == request.user.id\n\nclass ApplicationViewSet(viewsets.ModelViewSet):\n    serializer_class = ApplicationSerializer\n    permission_classes = [IsAuthenticated, IsOwner]\n    http_method_names = [\"get\", \"post\", \"patch\", \"head\", \"options\"]   # no applicant DELETE/PUT unless required\n\n    def get_queryset(self):\n        return Application.objects.filter(applicant=self.request.user)\n\n    def perform_create(self, serializer):\n        serializer.save(applicant=self.request.user)\n```\nStaff (officer) access belongs in a separate ViewSet with its own role check. Record create, update and delete in an append-only audit model or with `django-simple-history`.",
+                "markdown": "**Fix:** Scope the queryset to the caller and add an explicit object permission:\n```python\nfrom rest_framework.permissions import BasePermission, IsAuthenticated\n\nclass IsOwner(BasePermission):\n    def has_object_permission(self, request, view, obj):\n        return obj.applicant_id == request.user.id\n\nclass ApplicationViewSet(viewsets.ModelViewSet):\n    serializer_class = ApplicationSerializer\n    permission_classes = [IsAuthenticated, IsOwner]\n    http_method_names = [\"get\", \"post\", \"patch\", \"head\", \"options\"]   # no applicant DELETE/PUT unless required\n\n    def get_queryset(self):\n        return Application.objects.filter(applicant=self.request.user)\n\n    def perform_create(self, serializer):\n        serializer.save(applicant=self.request.user)\n```\nStaff (officer) access belongs in a separate ViewSet with its own role check. Record create, update and delete in an append-only audit model or with `django-simple-history`.\n\n**Workaround:** Disable the `update`, `partial_update` and `destroy` actions and restrict `list` to staff until the queryset filter ships.\n\n**Verification:** With two applicant accounts, A's requests to B's object id must return 404 for GET, PATCH and DELETE, and A's list must contain only A's records. Add a DRF `APITestCase` per action asserting this."
+              },
+              "properties": {
+                "security-severity": "9.0",
+                "cvss-base-score": "8.7",
+                "tags": [
+                  "security",
+                  "CWE-639",
+                  "priority:Critical",
+                  "impact:MI4",
+                  "owasp:A01 Broken Access Control",
+                  "attack:T1068",
+                  "attack:T1213",
+                  "attack:T1565"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-002",
+              "name": "ApplicationserializerExposesStatusApprovedByAndApprovedAtAsW",
+              "shortDescription": {
+                "text": "ApplicationSerializer exposes status, approved_by and approved_at as writable (fields = \"__all__\"), bypassing the approval workflow"
+              },
+              "fullDescription": {
+                "text": "Only an officer is supposed to award a scholarship, and only after the application has been verified (`awards/approvals.py`). The applicant-facing API serializer, however, accepts every field of the application, including the award status and the name of the approving officer. An applicant can mark their own application \"awarded\", name any officer as approver and set the approval date, all without going through the approval step."
+              },
+              "help": {
+                "text": "List fields explicitly and make the workflow fields read-only, so that only the approval service can set them:\n```python\nclass ApplicationSerializer(serializers.ModelSerializer):\n    class Meta:\n        model = Application\n        fields = [\"id\", \"name\", \"district\", \"personal_statement\", \"status\", \"amount\", \"approved_by\", \"approved_at\"]\n        read_only_fields = [\"status\", \"amount\", \"approved_by\", \"approved_at\"]\n```\nExpose approval only through an officer-only action that calls `approvals.approve(pk, request.user)`. Add a `CheckConstraint` so that `status='awarded'` requires `approved_by` to be not null, and record approvals in an append-only audit table.",
+                "markdown": "**Fix:** List fields explicitly and make the workflow fields read-only, so that only the approval service can set them:\n```python\nclass ApplicationSerializer(serializers.ModelSerializer):\n    class Meta:\n        model = Application\n        fields = [\"id\", \"name\", \"district\", \"personal_statement\", \"status\", \"amount\", \"approved_by\", \"approved_at\"]\n        read_only_fields = [\"status\", \"amount\", \"approved_by\", \"approved_at\"]\n```\nExpose approval only through an officer-only action that calls `approvals.approve(pk, request.user)`. Add a `CheckConstraint` so that `status='awarded'` requires `approved_by` to be not null, and record approvals in an append-only audit table.\n\n**Workaround:** In `ApplicationViewSet.perform_create`/`perform_update`, drop `status`, `approved_by`, `approved_at` and `amount` from `validated_data`, then reconcile existing `awarded` records against officer records.\n\n**Verification:** A PATCH by an applicant that sets `status`, `approved_by`, `approved_at` or `amount` must leave those fields unchanged (DRF ignores read-only input), and the stored status must still be `submitted`. Add a unit test for this."
+              },
+              "properties": {
+                "security-severity": "9.0",
+                "cvss-base-score": "7.1",
+                "tags": [
+                  "security",
+                  "CWE-915",
+                  "priority:Critical",
+                  "impact:MI4",
+                  "owasp:A01 Broken Access Control",
+                  "attack:T1068",
+                  "attack:T1213",
+                  "attack:T1565"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-004",
+              "name": "OsCommandInjectionInExportDistrictThroughShellTrueSubprocess",
+              "shortDescription": {
+                "text": "OS command injection in export_district through shell=True subprocess built from district and fmt"
+              },
+              "fullDescription": {
+                "text": "The district export runs a shell command built by pasting the district name and the file format into the command text. If either value comes from a user, that user can add their own commands. Those commands run on the server with the web application's permissions and can read or change whatever that account can reach, including the application code and its files. The export also writes to a predictable file in the shared `/tmp` folder. The supplied code does not show where the two values come from."
+              },
+              "help": {
+                "text": "Do not use a shell. Call the management command in-process, with allow-listed arguments and a safe temporary file:\n```python\nimport os, tempfile\nfrom django.conf import settings\nfrom django.core.management import call_command\n\nALLOWED_FORMATS = {\"csv\", \"json\"}\n\ndef export_district(district, fmt):\n    if fmt not in ALLOWED_FORMATS or district not in valid_districts():\n        raise ValueError(\"invalid export parameters\")\n    fd, out = tempfile.mkstemp(prefix=\"awards-\", suffix=f\".{fmt}\", dir=settings.EXPORT_DIR)\n    with os.fdopen(fd, \"w\") as fh:\n        call_command(\"dumpawards\", district=district, format=fmt, stdout=fh)\n    return out\n```\nIf a subprocess is unavoidable, pass an argument list with no shell: `subprocess.run([\"python\", \"manage.py\", \"dumpawards\", \"--district\", district, \"--format\", fmt], stdout=fh, check=True)`.",
+                "markdown": "**Fix:** Do not use a shell. Call the management command in-process, with allow-listed arguments and a safe temporary file:\n```python\nimport os, tempfile\nfrom django.conf import settings\nfrom django.core.management import call_command\n\nALLOWED_FORMATS = {\"csv\", \"json\"}\n\ndef export_district(district, fmt):\n    if fmt not in ALLOWED_FORMATS or district not in valid_districts():\n        raise ValueError(\"invalid export parameters\")\n    fd, out = tempfile.mkstemp(prefix=\"awards-\", suffix=f\".{fmt}\", dir=settings.EXPORT_DIR)\n    with os.fdopen(fd, \"w\") as fh:\n        call_command(\"dumpawards\", district=district, format=fmt, stdout=fh)\n    return out\n```\nIf a subprocess is unavoidable, pass an argument list with no shell: `subprocess.run([\"python\", \"manage.py\", \"dumpawards\", \"--district\", district, \"--format\", fmt], stdout=fh, check=True)`.\n\n**Workaround:** At every caller, reject any `district` or `fmt` that contains characters other than `[A-Za-z0-9_-]`.\n\n**Verification:** `export_district(\"x\", \"csv; touch /tmp/pwn\")` must raise `ValueError`, and `/tmp/pwn` must not exist. A grep for `shell=True` in `awards/` must return nothing."
+              },
+              "properties": {
+                "security-severity": "8.7",
+                "cvss-base-score": "8.7",
+                "tags": [
+                  "security",
+                  "CWE-78",
+                  "priority:High",
+                  "impact:MI3",
+                  "owasp:A03 Injection",
+                  "attack:T1190",
+                  "attack:T1059"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-003",
+              "name": "SqlInjectionInAwardsByDistrictThroughFStringInterpolationOfD",
+              "shortDescription": {
+                "text": "SQL injection in awards_by_district through f-string interpolation of district into cursor.execute"
+              },
+              "fullDescription": {
+                "text": "The district awards report builds its database query by pasting the district name straight into the SQL text. If the district value comes from a user, for example a report filter, that user can rewrite the query and read any table the application's database account can see, including every applicant's data. The supplied code does not show where the district value comes from."
+              },
+              "help": {
+                "text": "Use parameter binding, or better, the ORM:\n```python\ndef awards_by_district(district):\n    return list(Application.objects.filter(district=district, status=\"awarded\").values_list(\"name\", \"amount\"))\n# or, if raw SQL must stay:\ncur.execute(\"SELECT name, amount FROM awards_application WHERE district = %s AND status = 'awarded'\", [district])\n```\nValidate `district` against the list of known districts at the caller.",
+                "markdown": "**Fix:** Use parameter binding, or better, the ORM:\n```python\ndef awards_by_district(district):\n    return list(Application.objects.filter(district=district, status=\"awarded\").values_list(\"name\", \"amount\"))\n# or, if raw SQL must stay:\ncur.execute(\"SELECT name, amount FROM awards_application WHERE district = %s AND status = 'awarded'\", [district])\n```\nValidate `district` against the list of known districts at the caller.\n\n**Workaround:** At every caller, reject `district` values that are not in the configured district list.\n\n**Verification:** Calling `awards_by_district(\"x' OR '1'='1\")` must return an empty list rather than all awarded rows. A Semgrep rule `python.django.security.injection.sql` (or a grep for `execute(f\"`) must report no hits."
+              },
+              "properties": {
+                "security-severity": "7.1",
+                "cvss-base-score": "7.1",
+                "tags": [
+                  "security",
+                  "CWE-89",
+                  "priority:Medium",
+                  "impact:MI3",
+                  "owasp:A03 Injection",
+                  "attack:T1190",
+                  "attack:T1059"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-006",
+              "name": "DebugTrueAndAllowedHostsInTheOnlySettingsModule",
+              "shortDescription": {
+                "text": "DEBUG = True and ALLOWED_HOSTS = [\"*\"] in the only settings module"
+              },
+              "fullDescription": {
+                "text": "The application's only settings file has debug mode switched on and accepts requests for any host name. In debug mode, any error page, including pages that anonymous visitors can trigger, shows internal details such as the list of URLs, source code excerpts, local variables and most settings. Debug mode also keeps a record of every SQL query in memory."
+              },
+              "help": {
+                "text": "Read deployment settings from the environment and default to safe values:\n```python\nimport os\nDEBUG = os.environ.get(\"DJANGO_DEBUG\") == \"1\"\nALLOWED_HOSTS = os.environ[\"DJANGO_ALLOWED_HOSTS\"].split(\",\")   # e.g. \"awards.example.org\"\n```\nRun `python manage.py check --deploy --fail-level WARNING` in CI against the production settings.",
+                "markdown": "**Fix:** Read deployment settings from the environment and default to safe values:\n```python\nimport os\nDEBUG = os.environ.get(\"DJANGO_DEBUG\") == \"1\"\nALLOWED_HOSTS = os.environ[\"DJANGO_ALLOWED_HOSTS\"].split(\",\")   # e.g. \"awards.example.org\"\n```\nRun `python manage.py check --deploy --fail-level WARNING` in CI against the production settings.\n\n**Workaround:** Set `DEBUG = False` and put the real host name in `ALLOWED_HOSTS` in the deployed settings file today.\n\n**Verification:** `GET /does-not-exist/` must return the plain 404 page. A request with `Host: evil.example` must return 400. `check --deploy` must report no W018."
+              },
+              "properties": {
+                "security-severity": "6.9",
+                "cvss-base-score": "6.9",
+                "tags": [
+                  "security",
+                  "CWE-489",
+                  "priority:Medium",
+                  "impact:MI2",
+                  "owasp:A05 Security Misconfiguration",
+                  "attack:T1190"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-010",
+              "name": "ApiAuthenticationFallsBackToHttpBasicOnlyWithNoThrottlingSoP",
+              "shortDescription": {
+                "text": "API authentication falls back to HTTP Basic only, with no throttling, so passwords can be guessed without limit"
+              },
+              "fullDescription": {
+                "text": "The API's settings leave Django REST Framework's default login methods in place, but because no middleware is configured, the session login cannot work. The only working login is HTTP Basic, where the username and password are sent with every request. Nothing limits how many attempts can be made, so an attacker can try passwords against applicant or officer accounts as fast as the server answers."
+              },
+              "help": {
+                "text": "Configure authentication and throttling explicitly:\n```python\nREST_FRAMEWORK = {\n    \"DEFAULT_AUTHENTICATION_CLASSES\": [\"rest_framework.authentication.SessionAuthentication\"],  # or a token/OIDC scheme\n    \"DEFAULT_PERMISSION_CLASSES\": [\"rest_framework.permissions.IsAuthenticated\"],\n    \"DEFAULT_THROTTLE_CLASSES\": [\"rest_framework.throttling.AnonRateThrottle\", \"rest_framework.throttling.UserRateThrottle\"],\n    \"DEFAULT_THROTTLE_RATES\": {\"anon\": \"20/min\", \"user\": \"120/min\"},\n}\n```\nAdd the middleware stack (F-008), `AUTH_PASSWORD_VALIDATORS`, and per-account lockout on the login view (e.g. `django-axes`). Require MFA for officer accounts.",
+                "markdown": "**Fix:** Configure authentication and throttling explicitly:\n```python\nREST_FRAMEWORK = {\n    \"DEFAULT_AUTHENTICATION_CLASSES\": [\"rest_framework.authentication.SessionAuthentication\"],  # or a token/OIDC scheme\n    \"DEFAULT_PERMISSION_CLASSES\": [\"rest_framework.permissions.IsAuthenticated\"],\n    \"DEFAULT_THROTTLE_CLASSES\": [\"rest_framework.throttling.AnonRateThrottle\", \"rest_framework.throttling.UserRateThrottle\"],\n    \"DEFAULT_THROTTLE_RATES\": {\"anon\": \"20/min\", \"user\": \"120/min\"},\n}\n```\nAdd the middleware stack (F-008), `AUTH_PASSWORD_VALIDATORS`, and per-account lockout on the login view (e.g. `django-axes`). Require MFA for officer accounts.\n\n**Workaround:** Rate-limit `/api/` per IP at the reverse proxy and enforce HTTPS there.\n\n**Verification:** The 21st anonymous request within a minute returns 429. A Basic `Authorization` header is no longer accepted (401). `check --deploy` reports no SSL-redirect warning."
+              },
+              "properties": {
+                "security-severity": "6.9",
+                "cvss-base-score": "6.9",
+                "tags": [
+                  "security",
+                  "CWE-307",
+                  "priority:Medium",
+                  "impact:MI2",
+                  "owasp:A07 Identification and Authentication Failures",
+                  "attack:T1078",
+                  "attack:T1110"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-005",
+              "name": "StoredXssInAwardsDetailHtmlBecausePersonalStatementIsRendere",
+              "shortDescription": {
+                "text": "Stored XSS in awards/detail.html because personal_statement is rendered with the |safe filter"
+              },
+              "fullDescription": {
+                "text": "Applicants write a personal statement, and the application detail page shows that text with HTML escaping switched off. An applicant can put script into their statement, and it runs in the browser of whoever opens the page, typically the officer reviewing the application."
+              },
+              "help": {
+                "text": "Remove `|safe`. If line breaks are needed, use `{{ application.personal_statement|linebreaksbr }}`, which escapes first. If rich text is required, sanitise on save with `nh3.clean()` using an allow-list of tags, and add a CSP (`django-csp`, `script-src 'self'`).",
+                "markdown": "**Fix:** Remove `|safe`. If line breaks are needed, use `{{ application.personal_statement|linebreaksbr }}`, which escapes first. If rich text is required, sanitise on save with `nh3.clean()` using an allow-list of tags, and add a CSP (`django-csp`, `script-src 'self'`).\n\n**Workaround:** Replace `|safe` with `|escape` in the template; it is a one-line change.\n\n**Verification:** A statement of `<script>alert(1)</script>` must render as literal text (`&lt;script&gt;` in the HTML source). Add a template test that asserts this."
+              },
+              "properties": {
+                "security-severity": "4.8",
+                "cvss-base-score": "4.8",
+                "tags": [
+                  "security",
+                  "CWE-79",
+                  "priority:Medium",
+                  "impact:MI2",
+                  "owasp:A03 Injection",
+                  "attack:T1189",
+                  "attack:T1185"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-007",
+              "name": "HardCodedDjangoSecretKeyCommittedInScholarshipsSettingsPy",
+              "shortDescription": {
+                "text": "Hard-coded Django SECRET_KEY committed in scholarships/settings.py"
+              },
+              "fullDescription": {
+                "text": "The secret key Django uses to sign data is written into the source code, so it is the same for every copy of the application and known to anyone who can read the repository. The key is the development placeholder (prefix `django-insecure-`). Anyone with the code can forge values that Django signs with it."
+              },
+              "help": {
+                "text": "Load the key from the environment or a secrets manager and fail closed:\n```python\nSECRET_KEY = os.environ[\"DJANGO_SECRET_KEY\"]\n```\nGenerate a new 50+ character key (`django.core.management.utils.get_random_secret_key()`) per environment. Treat the committed value as burnt; rotating to a new key invalidates existing sessions and tokens, which is intended. Add gitleaks to CI.",
+                "markdown": "**Fix:** Load the key from the environment or a secrets manager and fail closed:\n```python\nSECRET_KEY = os.environ[\"DJANGO_SECRET_KEY\"]\n```\nGenerate a new 50+ character key (`django.core.management.utils.get_random_secret_key()`) per environment. Treat the committed value as burnt; rotating to a new key invalidates existing sessions and tokens, which is intended. Add gitleaks to CI.\n\n**Workaround:** Override `SECRET_KEY` from the environment in the deployed settings, then rotate.\n\n**Verification:** `grep -n \"SECRET_KEY =\" scholarships/settings.py` shows an environment lookup only. Starting without `DJANGO_SECRET_KEY` fails. gitleaks on HEAD reports no Django secret key."
+              },
+              "properties": {
+                "security-severity": "0.1",
+                "cvss-base-score": "0.0",
+                "tags": [
+                  "security",
+                  "CWE-798",
+                  "priority:Low",
+                  "impact:MI1",
+                  "owasp:A07 Identification and Authentication Failures",
+                  "attack:T1552",
+                  "attack:T1078"
+                ],
+                "precision": "very-high"
+              }
+            },
+            {
+              "id": "F-009",
+              "name": "DjangoPinnedTo514AReleaseSeriesPastEndOfSecuritySupport",
+              "shortDescription": {
+                "text": "Django pinned to 5.1.4, a release series past end of security support"
+              },
+              "fullDescription": {
+                "text": "The application pins Django 5.1.4. The Django 5.1 series stopped receiving security fixes in December 2025, so any flaw found in it since then will not be fixed. Security releases 5.1.5 to 5.1.x shipped before the cut-off and are also missing from this pin."
+              },
+              "help": {
+                "text": "Upgrade to a supported Django LTS (5.2.x, supported to April 2028) and a matching DRF release. Run the test suite and `check --deploy`.",
+                "markdown": "**Fix:** Upgrade to a supported Django LTS (5.2.x, supported to April 2028) and a matching DRF release. Run the test suite and `check --deploy`.\n\n**Workaround:** Bump to the final 5.1.x patch release, which still includes the fixes shipped before end of support, while the 5.2 upgrade is prepared.\n\n**Verification:** `pip-audit -r requirements.txt` reports no known vulnerabilities, and `python -c \"import django; print(django.VERSION)\"` shows a supported series."
+              },
+              "properties": {
+                "security-severity": "0.1",
+                "cvss-base-score": "0.0",
+                "tags": [
+                  "security",
+                  "CWE-1104",
+                  "priority:Low",
+                  "impact:MI1",
+                  "owasp:A06 Vulnerable and Outdated Components",
+                  "attack:T1190",
+                  "attack:T1195.001"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-008",
+              "name": "NoMiddlewareConfiguredSoSecuritymiddlewareCsrfviewmiddleware",
+              "shortDescription": {
+                "text": "No MIDDLEWARE configured, so SecurityMiddleware, CsrfViewMiddleware and XFrameOptionsMiddleware are absent"
+              },
+              "fullDescription": {
+                "text": "The settings file does not list any Django middleware, so Django runs with none. The standard protections that middleware provides are switched off: HTTPS enforcement and HSTS, the `nosniff` header, anti-framing (clickjacking) protection and the site-wide CSRF check. The project also lists `django.contrib.admin` without the session and authentication middleware the admin needs."
+              },
+              "help": {
+                "text": "Add the standard middleware stack and the security settings:\n```python\nMIDDLEWARE = [\n    \"django.middleware.security.SecurityMiddleware\",\n    \"django.contrib.sessions.middleware.SessionMiddleware\",\n    \"django.middleware.common.CommonMiddleware\",\n    \"django.middleware.csrf.CsrfViewMiddleware\",\n    \"django.contrib.auth.middleware.AuthenticationMiddleware\",\n    \"django.middleware.clickjacking.XFrameOptionsMiddleware\",\n]\nSECURE_SSL_REDIRECT = True; SECURE_HSTS_SECONDS = 31536000; SECURE_CONTENT_TYPE_NOSNIFF = True\nSESSION_COOKIE_SECURE = True; CSRF_COOKIE_SECURE = True; X_FRAME_OPTIONS = \"DENY\"\n```\nAdd a CSP with `django-csp`.",
+                "markdown": "**Fix:** Add the standard middleware stack and the security settings:\n```python\nMIDDLEWARE = [\n    \"django.middleware.security.SecurityMiddleware\",\n    \"django.contrib.sessions.middleware.SessionMiddleware\",\n    \"django.middleware.common.CommonMiddleware\",\n    \"django.middleware.csrf.CsrfViewMiddleware\",\n    \"django.contrib.auth.middleware.AuthenticationMiddleware\",\n    \"django.middleware.clickjacking.XFrameOptionsMiddleware\",\n]\nSECURE_SSL_REDIRECT = True; SECURE_HSTS_SECONDS = 31536000; SECURE_CONTENT_TYPE_NOSNIFF = True\nSESSION_COOKIE_SECURE = True; CSRF_COOKIE_SECURE = True; X_FRAME_OPTIONS = \"DENY\"\n```\nAdd a CSP with `django-csp`.\n\n**Workaround:** Set HSTS, `X-Frame-Options: DENY` and `nosniff` at the reverse proxy.\n\n**Verification:** `python manage.py check --deploy` reports no W004, W008, W012, W016 or W019, and response headers include HSTS, `X-Frame-Options: DENY` and `X-Content-Type-Options: nosniff`."
+              },
+              "properties": {
+                "security-severity": "0.0",
+                "cvss-base-score": "0.0",
+                "tags": [
+                  "security",
+                  "CWE-693",
+                  "priority:Info",
+                  "impact:MI0",
+                  "owasp:A05 Security Misconfiguration",
+                  "attack:T1185"
+                ],
+                "precision": "high"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "F-001",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "79cb7a9724ac4e40c586197184d05f2d"
+          },
+          "level": "error",
+          "message": {
+            "text": "[Critical/MI4] ApplicationViewSet returns and modifies every application to any logged-in user (no object-level authorization)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "awards/views.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 8
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "scholarships/settings.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Disputed",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-7",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-002",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "b6350aa08c959ac3962623d11a90c7ff"
+          },
+          "level": "error",
+          "message": {
+            "text": "[Critical/MI4] ApplicationSerializer exposes status, approved_by and approved_at as writable (fields = \"__all__\"), bypassing the approval workflow"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "awards/serializers.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "awards/approvals.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "awards/views.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 11
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Disputed",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-7",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-004",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "993e6f88f25b94f59cd315346f1828dc"
+          },
+          "level": "error",
+          "message": {
+            "text": "[High/MI3] OS command injection in export_district through shell=True subprocess built from district and fmt"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "awards/exports.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Disputed",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-30",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-003",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "865c15c26ef8ae4565e8b93969a87bd2"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI3] SQL injection in awards_by_district through f-string interpolation of district into cursor.execute"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "awards/reports.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Disputed",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-30",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-006",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "1f2004caf1c31b247117773e3a388d07"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI2] DEBUG = True and ALLOWED_HOSTS = [\"*\"] in the only settings module"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "scholarships/settings.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 3
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "manage.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "DevOps lead",
+            "proof_level": "P1",
+            "window": "30-90",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-010",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "403a3a29f6b29e74ddaf64b9648d6687"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI2] API authentication falls back to HTTP Basic only, with no throttling, so passwords can be guessed without limit"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "scholarships/settings.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 5
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "awards/views.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 8
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Disputed",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "30-90",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-005",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "f5c69fbaf9e0ebc0802195736cb79cb9"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI2] Stored XSS in awards/detail.html because personal_statement is rendered with the |safe filter"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "awards/templates/awards/detail.html",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 3
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "awards/serializers.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "awards/views.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 8
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Disputed",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "30-90",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-007",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "7324098332b0973e8c51fab75dacdc65"
+          },
+          "level": "note",
+          "message": {
+            "text": "[Low/MI1] Hard-coded Django SECRET_KEY committed in scholarships/settings.py"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "scholarships/settings.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 2
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "DevOps lead",
+            "proof_level": "P1",
+            "window": "next-release",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-009",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "a2a27ccabd4bbc6ba8cb7c567788c2cb"
+          },
+          "level": "note",
+          "message": {
+            "text": "[Low/MI1] Django pinned to 5.1.4, a release series past end of security support"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "requirements.txt",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 2
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "next-release",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-008",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "a6e2e2baa6d75fc9d90e4ec0c4575e09"
+          },
+          "level": "note",
+          "message": {
+            "text": "[Info/MI0] No MIDDLEWARE configured, so SecurityMiddleware, CsrfViewMiddleware and XFrameOptionsMiddleware are absent"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "scholarships/settings.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "next-release",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        }
+      ],
+      "properties": {
+        "profile": "generic",
+        "depth": "standard",
+        "mode": "local"
+      }
+    }
+  ]
+}

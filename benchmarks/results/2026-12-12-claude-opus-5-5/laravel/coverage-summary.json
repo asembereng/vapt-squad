@@ -1,0 +1,199 @@
+{
+  "total": 41,
+  "counts": {
+    "Tested": 18,
+    "Gap": 21,
+    "N/A": 2,
+    "Blank": 0
+  },
+  "percent_tested": 43.9,
+  "gaps": [
+    {
+      "id": "C-001",
+      "source": "core",
+      "item": "Endpoint inventory reconciled between code and runtime traffic",
+      "status": "Gap",
+      "owner": "A03",
+      "note": "Code inventory done (inventory/endpoints.md); runtime traffic impossible: app cannot be built (no PHP runtime, bootstrap/config/vendor absent)"
+    },
+    {
+      "id": "C-003",
+      "source": "core",
+      "item": "Authentication: MFA for privileged roles, lockout/rate limiting, password reset, session/token lifetime and revocation",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No login, password-reset, token-issuing or MFA code in the repository; config/sanctum.php (token expiry) absent; throttling config absent (bootstrap/app.php missing)"
+    },
+    {
+      "id": "C-007",
+      "source": "core",
+      "item": "Cryptography: TLS configuration, password hashing, key storage and rotation",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No TLS/web-server config; User model lacks the 'hashed' password cast (noted in F-402); hashing driver config absent (config/hashing.php)"
+    },
+    {
+      "id": "C-008",
+      "source": "core",
+      "item": "Audit logging of security-relevant and business-critical actions, and its tamper resistance",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No audit logging code present for invoice or profile changes; config/logging.php absent. Absence noted in findings' 'detected' fields"
+    },
+    {
+      "id": "C-010",
+      "source": "core",
+      "item": "Dependencies scanned with exploitability triage; SBOM produced",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "composer.json is a stub with no composer.lock; composer audit, osv-scanner and trivy missing; no SBOM possible"
+    },
+    {
+      "id": "C-011",
+      "source": "core",
+      "item": "CI/CD: branch protection, pipeline secrets, build provenance",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "No CI/CD files in the repository (.github/, .gitlab-ci.yml absent); branch protection not visible locally"
+    },
+    {
+      "id": "C-012",
+      "source": "core",
+      "item": "Infrastructure configuration: containers, databases, caches, storage, admin consoles not exposed, default credentials removed",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No Docker/IaC/web-server/database configuration in the repository; local mode only"
+    },
+    {
+      "id": "C-013",
+      "source": "core",
+      "item": "Backups: exist, are protected from tampering, restore tested",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "Backups are outside the code; not assessable in local static mode"
+    },
+    {
+      "id": "C-017",
+      "source": "core",
+      "item": "Scanner output triaged: SAST (CodeQL where supported, Semgrep), secrets, dependencies, IaC/containers",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "run_scanners.py: semgrep, gitleaks, trivy, osv-scanner, composer-audit missing; CodeQL n/a for PHP (scans/index.md). Replaced by full manual review"
+    },
+    {
+      "id": "C-021",
+      "source": "profile:generic",
+      "item": "Administrative functions isolated and protected by MFA",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No administrative functions or role model in the repository; MFA not present; migrations absent"
+    },
+    {
+      "id": "C-022",
+      "source": "stack:generic-web",
+      "item": "Only the reverse proxy is exposed; databases, caches, object-storage consoles, MDM/admin consoles and monitoring UIs are on internal networks",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No infrastructure configuration in scope (local static review)"
+    },
+    {
+      "id": "C-023",
+      "source": "stack:generic-web",
+      "item": "Default credentials changed everywhere (databases, MinIO, Grafana, RabbitMQ, Keycloak, MDM, routers)",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No infrastructure configuration in scope (local static review)"
+    },
+    {
+      "id": "C-024",
+      "source": "stack:generic-web",
+      "item": "Reverse proxy: TLS 1.2+ only, HSTS, server tokens off, request size limits, timeouts (slowloris)",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "Reverse-proxy config absent; upload size limits and timeouts unknown (A13 missed item 3)"
+    },
+    {
+      "id": "C-025",
+      "source": "stack:generic-web",
+      "item": "Security headers: CSP, `X-Content-Type-Options`, `frame-ancestors`/`X-Frame-Options`, `Referrer-Policy`",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No middleware or web-server config setting security headers is present; runtime check impossible"
+    },
+    {
+      "id": "C-028",
+      "source": "stack:generic-web",
+      "item": "SSH: keys only, no root login, list of key holders reviewed",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "Hosts not in scope (local static review)"
+    },
+    {
+      "id": "C-029",
+      "source": "stack:generic-web",
+      "item": "Hosts patched; unnecessary services disabled; host firewall default deny",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "Hosts not in scope (local static review)"
+    },
+    {
+      "id": "C-030",
+      "source": "stack:generic-web",
+      "item": "Time synchronisation (NTP) for trustworthy logs and timestamps",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "Hosts not in scope (local static review)"
+    },
+    {
+      "id": "C-031",
+      "source": "stack:generic-web",
+      "item": "Logs shipped off-host and protected from the application's own credentials",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No logging configuration in the repository"
+    },
+    {
+      "id": "C-032",
+      "source": "stack:generic-web",
+      "item": "Backups encrypted, stored off-site, and a restore tested",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "Backups are outside the code"
+    },
+    {
+      "id": "C-038",
+      "source": "stack:laravel",
+      "item": "JWT/Sanctum/Passport: token lifetime, revocation, storage (not `localStorage` with a hard-coded client \"encryption\" key)",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "config/sanctum.php absent: token expiration and revocation not assessable; no front-end code to check token storage"
+    },
+    {
+      "id": "C-041",
+      "source": "stack:laravel",
+      "item": "CORS (`config/cors.php`) pinned to known origins",
+      "status": "Gap",
+      "owner": "A03",
+      "note": "config/cors.php absent; runtime check impossible"
+    }
+  ],
+  "na": [
+    {
+      "id": "C-026",
+      "source": "stack:generic-web",
+      "item": "Redis/Memcached require authentication and are not reachable externally",
+      "status": "N/A",
+      "owner": "A04",
+      "note": "No Redis/Memcached referenced in the code or .env"
+    },
+    {
+      "id": "C-040",
+      "source": "stack:laravel",
+      "item": "Queued jobs and scheduled commands touching critical data",
+      "status": "N/A",
+      "owner": "A04",
+      "note": "No queued jobs or scheduled commands (app/Jobs, app/Console absent)"
+    }
+  ],
+  "blank": []
+}

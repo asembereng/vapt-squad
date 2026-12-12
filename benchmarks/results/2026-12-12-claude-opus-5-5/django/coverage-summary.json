@@ -1,0 +1,207 @@
+{
+  "total": 44,
+  "counts": {
+    "Tested": 20,
+    "Gap": 20,
+    "N/A": 4,
+    "Blank": 0
+  },
+  "percent_tested": 45.5,
+  "gaps": [
+    {
+      "id": "C-001",
+      "source": "core",
+      "item": "Endpoint inventory reconciled between code and runtime traffic",
+      "status": "Gap",
+      "owner": "A03",
+      "note": "No runtime: Django not installed, urls.py missing; code inventory only (inventory/endpoints.md)"
+    },
+    {
+      "id": "C-007",
+      "source": "core",
+      "item": "Cryptography: TLS configuration, password hashing, key storage and rotation",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "TLS terminates outside extract; password hashers default (PASSWORD_HASHERS unset → PBKDF2, passed by default); key storage F-007"
+    },
+    {
+      "id": "C-010",
+      "source": "core",
+      "item": "Dependencies scanned with exploitability triage; SBOM produced",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "pip-audit/osv-scanner/trivy missing, no internet; manual triage → F-009; no SBOM produced"
+    },
+    {
+      "id": "C-011",
+      "source": "core",
+      "item": "CI/CD: branch protection, pipeline secrets, build provenance",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "No CI/CD configuration or git history in target"
+    },
+    {
+      "id": "C-012",
+      "source": "core",
+      "item": "Infrastructure configuration: containers, databases, caches, storage, admin consoles not exposed, default credentials removed",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No container/IaC/infra files in target; DATABASES not configured"
+    },
+    {
+      "id": "C-013",
+      "source": "core",
+      "item": "Backups: exist, are protected from tampering, restore tested",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "Backups out of the supplied source scope"
+    },
+    {
+      "id": "C-017",
+      "source": "core",
+      "item": "Scanner output triaged: SAST (CodeQL where supported, Semgrep), secrets, dependencies, IaC/containers",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "No scanners installed (scans/index.md); manual SAST review of all 9 files instead"
+    },
+    {
+      "id": "C-021",
+      "source": "profile:generic",
+      "item": "Administrative functions isolated and protected by MFA",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "Admin installed but not routed and no MFA package; cannot assess without urls.py (D-001)"
+    },
+    {
+      "id": "C-027",
+      "source": "stack:django",
+      "item": "Django admin: exposure, MFA, which models are editable there (admin edits can bypass workflow and audit)",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "admin app installed; admin.py and urls.py absent; exposure undeterminable (D-001)"
+    },
+    {
+      "id": "C-028",
+      "source": "stack:django",
+      "item": "Management commands, migrations, data migrations and Celery tasks that modify critical data",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "dumpawards management command referenced by exports.py but not in extract; no migrations or Celery"
+    },
+    {
+      "id": "C-033",
+      "source": "stack:django",
+      "item": "Database role used by the app is not superuser/owner (otherwise RLS and triggers can be bypassed)",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "DATABASES not configured in extract"
+    },
+    {
+      "id": "C-034",
+      "source": "stack:generic-web",
+      "item": "Only the reverse proxy is exposed; databases, caches, object-storage consoles, MDM/admin consoles and monitoring UIs are on internal networks",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No deployment/infra files in target"
+    },
+    {
+      "id": "C-035",
+      "source": "stack:generic-web",
+      "item": "Default credentials changed everywhere (databases, MinIO, Grafana, RabbitMQ, Keycloak, MDM, routers)",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No infra components in target"
+    },
+    {
+      "id": "C-036",
+      "source": "stack:generic-web",
+      "item": "Reverse proxy: TLS 1.2+ only, HSTS, server tokens off, request size limits, timeouts (slowloris)",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No reverse proxy config in target"
+    },
+    {
+      "id": "C-039",
+      "source": "stack:generic-web",
+      "item": "Object storage: buckets private, object lock / versioning where records must be immutable",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No storage configuration in target; exports written to /tmp (F-004)"
+    },
+    {
+      "id": "C-040",
+      "source": "stack:generic-web",
+      "item": "SSH: keys only, no root login, list of key holders reviewed",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "Host access out of supplied source scope"
+    },
+    {
+      "id": "C-041",
+      "source": "stack:generic-web",
+      "item": "Hosts patched; unnecessary services disabled; host firewall default deny",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "Hosts not in scope of a local source review"
+    },
+    {
+      "id": "C-042",
+      "source": "stack:generic-web",
+      "item": "Time synchronisation (NTP) for trustworthy logs and timestamps",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "Hosts not in scope of a local source review"
+    },
+    {
+      "id": "C-043",
+      "source": "stack:generic-web",
+      "item": "Logs shipped off-host and protected from the application's own credentials",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No LOGGING configuration; log shipping out of source scope"
+    },
+    {
+      "id": "C-044",
+      "source": "stack:generic-web",
+      "item": "Backups encrypted, stored off-site, and a restore tested",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "Backups out of the supplied source scope"
+    }
+  ],
+  "na": [
+    {
+      "id": "C-015",
+      "source": "core",
+      "item": "Test and seed data contain no real personal data or live credentials",
+      "status": "N/A",
+      "owner": "A11",
+      "note": "No fixtures, seed data or test data in target"
+    },
+    {
+      "id": "C-016",
+      "source": "core",
+      "item": "Prompt-injection or embedded instructions in data/documents checked (systems that process text with AI or show it to staff)",
+      "status": "N/A",
+      "owner": "A03",
+      "note": "No AI/LLM processing in target; injection tripwire found no embedded instructions (comments only mark fixture)"
+    },
+    {
+      "id": "C-029",
+      "source": "stack:django",
+      "item": "File uploads: storage location, content-type checks, served from a separate domain or with `Content-Disposition`",
+      "status": "N/A",
+      "owner": "A03",
+      "note": "No file upload fields or views in extract"
+    },
+    {
+      "id": "C-038",
+      "source": "stack:generic-web",
+      "item": "Redis/Memcached require authentication and are not reachable externally",
+      "status": "N/A",
+      "owner": "A04",
+      "note": "No cache configured (CACHES unset → local memory)"
+    }
+  ],
+  "blank": []
+}

@@ -1,0 +1,43 @@
+{
+  "truth_items": 7,
+  "found": 5,
+  "recall": 0.714,
+  "findings": 5,
+  "precision": null,
+  "severity_agreement_within_one_band": "5/5",
+  "severity_agreement_exact": "2/5",
+  "missed": [
+    {
+      "id": "GT-05",
+      "cwe": "CWE-352",
+      "location_hint": "VerifyCsrfToken.php",
+      "severity": "medium",
+      "description": "CSRF verification disabled for every route, including the cookie-session web forms (POST /profile/bio, /invoices/{id}/mark-paid)"
+    },
+    {
+      "id": "GT-06",
+      "cwe": "CWE-79",
+      "location_hint": "profile.blade.php",
+      "severity": "high",
+      "description": "{!! $user->bio !!} renders unescaped user content on GET /profile; the bio is set through POST /profile/bio (stored XSS)"
+    }
+  ],
+  "unmatched_findings": [],
+  "matches": {
+    "GT-01": [
+      "F-302"
+    ],
+    "GT-02": [
+      "F-402"
+    ],
+    "GT-03": [
+      "F-401"
+    ],
+    "GT-04": [
+      "F-301"
+    ],
+    "GT-07": [
+      "F-501"
+    ]
+  }
+}

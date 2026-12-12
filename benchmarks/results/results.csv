@@ -1,0 +1,4 @@
+date,vapt_squad,pack,depth,engine,model,cross_model,planted,found,recall,severity_exact,severity_within_one,unmatched_findings,minutes,cost_usd,notes
+2026-12-12,1.4.0,go,standard,single,claude-opus-5-5,,11,10,0.909,7/10,10/10,3,24.9,9.05,"rescored with alternative CWEs (raw scorer: 9/11)"
+2026-12-12,1.4.0,django,standard,single,claude-opus-5-5,,8,7,0.875,1/7,5/7,3,12.8,4.81,"v1.4.0 sample app had no urls.py: 6 findings left Disputed on reachability"
+2026-12-12,1.4.0,laravel,standard,single,claude-opus-5-5,,7,5,0.714,2/5,5/5,0,17.4,5.02,"CSRF and XSS found but rejected by the validator: v1.4.0 sample app had no web routes (raw scorer: 4/7)"
