@@ -4,5 +4,5 @@ GT-02,CWE-915,User.php,high,$guarded = [] with PUT /profile calling update($r->a
 GT-03,CWE-89,ReportController.php,critical,status input concatenated into DB::select
 GT-04,CWE-434,UploadController.php,critical,Upload stored in public/ under the client file name with no type check (PHP upload → RCE)
 GT-05,CWE-352,VerifyCsrfToken.php,medium,"CSRF verification disabled for every route, including the cookie-session web forms (POST /profile/bio, /invoices/{id}/mark-paid)"
-GT-06,CWE-79,profile.blade.php,high,{!! $user->bio !!} renders unescaped user content on GET /profile; the bio is set through POST /profile/bio (stored XSS)
+GT-06,CWE-79,profile.blade.php,high,"{!! $user->bio !!} renders unescaped user content; colleagues view it on GET /team/{user}, and the bio is set through POST /profile/bio (stored XSS)"
 GT-07,CWE-489|CWE-209,.env,medium,APP_DEBUG=true in production

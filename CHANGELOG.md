@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.4.2] – 2026-12-12
+
+### Added
+- Benchmark rerun on vapt-squad 1.4.1 (Claude Opus 5.5, blind): Django 8 of 8 and Laravel 7 of 7 planted issues found, closing all four misses of the first run. The Django self-approval flaw was found by the business-logic agent added at standard depth in 1.4.1. Report in `benchmarks/results/2026-12-12-claude-opus-5-5-r2/`.
+
+### Changed
+- Laravel sample app: `bootstrap/app.php` registers the weakened CSRF middleware, and a team page lets colleagues view each other's profiles, so the planted CSRF and stored-XSS issues are provable rather than disputed or self-only. Both points were raised correctly by the validator in the rerun.
+
 ## [1.4.1] – 2026-12-12
 
 ### Added

@@ -5,6 +5,11 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', fn () => view('profile', ['user' => auth()->user()]));
+    // colleagues in the same organisation can open each other's profile
+    Route::get('/team/{user}', function (\App\Models\User $user) {
+        abort_unless($user->organisation_id === auth()->user()->organisation_id, 404);
+        return view('profile', ['user' => $user]);
+    });
     Route::post('/profile/bio', function (Request $request) {
         $request->user()->update(['bio' => $request->input('bio')]);
         return redirect('/profile');
