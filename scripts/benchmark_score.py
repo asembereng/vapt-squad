@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import ASSETS, load_findings  # noqa: E402
+from _common import ASSETS, cvss_band, load_findings, score_float  # noqa: E402
 
 SEV_ORDER = ["info", "low", "medium", "high", "critical"]
 
@@ -75,14 +75,31 @@ def main() -> int:
                     matched_truth[t["id"]] = [m["id"]]
                     matched_findings.add(m["id"])
                     break
+    # Severity: when the planted issue carries a reference CVSS 4.0 vector, compare technical severity
+    # (the CVSS band of the finding's score) with the reference band, and list the metrics that differ.
+    # Priority also reflects the profile's mission impact, so it is not comparable across profiles.
+    metric_diffs, sev_rows, basis = {}, [], set()
     for t in truth:
-        if t["id"] in matched_truth:
-            fid = matched_truth[t["id"]][0]
-            fs = next(norm_sev(f["meta"].get("priority")) for f in findings if f["meta"]["id"] == fid)
-            ts = t["severity"].lower()
-            if fs in SEV_ORDER and ts in SEV_ORDER:
-                sev_agree += abs(SEV_ORDER.index(fs) - SEV_ORDER.index(ts)) <= 1
-                sev_exact += fs == ts
+        if t["id"] not in matched_truth:
+            continue
+        fm = next(f["meta"] for f in findings if f["meta"]["id"] == matched_truth[t["id"]][0])
+        ts = t["severity"].lower()
+        if t.get("cvss_vector"):
+            basis.add("technical")
+            fs = cvss_band(score_float(fm.get("cvss_score"))).lower()
+            ref = dict(x.split(":") for x in t["cvss_vector"].split("/")[1:])
+            got = dict(x.split(":") for x in str(fm.get("cvss_vector", "")).split("/")[1:] if ":" in x)
+            diffs = [f"{k} {got.get(k, '?')}≠{v}" for k, v in ref.items() if got.get(k) != v]
+            for d in diffs:
+                metric_diffs[d.split()[0]] = metric_diffs.get(d.split()[0], 0) + 1
+            sev_rows.append(f"| {t['id']} | {fm['id']} | {ts} | {fs} | {fm.get('priority')} | {', '.join(diffs) or '—'} |")
+        else:
+            basis.add("priority")
+            fs = norm_sev(fm.get("priority"))
+        fs = "info" if fs in ("none", "info") else fs
+        if fs in SEV_ORDER and ts in SEV_ORDER:
+            sev_agree += abs(SEV_ORDER.index(fs) - SEV_ORDER.index(ts)) <= 1
+            sev_exact += fs == ts
     recall = len(matched_truth) / len(truth) if truth else 0.0
     fp = [f["meta"]["id"] for f in findings if f["meta"]["id"] not in matched_findings]
     precision = (len(matched_findings) / len(findings)) if (a.complete and findings) else None
@@ -91,16 +108,25 @@ def main() -> int:
            "severity_agreement_within_one_band": f"{sev_agree}/{len(matched_truth)}",
            "severity_agreement_exact": f"{sev_exact}/{len(matched_truth)}",
            "missed": [t for t in truth if t["id"] not in matched_truth], "unmatched_findings": fp,
-           "matches": matched_truth}
+           "matches": matched_truth, "severity_basis": sorted(basis),
+           "cvss_metric_disagreements": dict(sorted(metric_diffs.items(), key=lambda kv: -kv[1]))}
     out = ws / "assessment" / "final"
     out.mkdir(parents=True, exist_ok=True)
     (out / "benchmark.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
     lines = [f"# Benchmark against {Path(a.truth).name}", "",
              f"- Recall: **{len(matched_truth)}/{len(truth)} ({recall:.0%})** planted issues found",
              f"- Precision: **{'n/a (truth list not exhaustive)' if precision is None else f'{precision:.0%}'}**",
-             f"- Severity: exact {sev_exact}/{len(matched_truth)}, within one band {sev_agree}/{len(matched_truth)}",
+             f"- Severity ({' and '.join(sorted(basis)) or 'n/a'}): exact {sev_exact}/{len(matched_truth)}, within one band {sev_agree}/{len(matched_truth)}",
              f"- Findings not matching a planted issue: {len(fp)} " + ("(false positives)" if a.complete else "(review: may be real extra issues)"),
              "", "## Missed", ""] + ([f"- {t['id']} {t['cwe']} at `{t['location_hint']}`: {t['description']}" for t in res["missed"]] or ["- none"])
+    if sev_rows:
+        lines += ["", "## Severity against the reference CVSS 4.0 vectors", "",
+                  "Technical severity is the CVSS band of the finding's score; priority also includes mission impact.", "",
+                  "| Planted | Finding | Reference | Finding (CVSS band) | Priority | Metrics that differ (finding≠reference) |",
+                  "|---|---|---|---|---|---|"] + sev_rows
+        if metric_diffs:
+            lines += ["", "Metrics most often scored differently: " +
+                      ", ".join(f"{k} ({v})" for k, v in sorted(metric_diffs.items(), key=lambda kv: -kv[1]))]
     (out / "benchmark.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return 0

@@ -2,6 +2,16 @@
 
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.4.3] – 2026-12-12
+
+### Added
+- **Rules for scoring CVSS 4.0 vectors consistently** (`severity.md`): PR from the guard on the code path, when AT:P applies, AV for skipped TLS verification, VC/VI/VA for injection by what the sink allows, SC/SI for stored XSS, UI:P vs UI:A. The benchmark runs showed most severity disagreements came from PR, AT and VI.
+- `validate_findings.py` warns when findings with the same CWE differ by more than two CVSS points without saying why.
+- Reference CVSS 4.0 vectors for the planted issues in the Go, Django and Laravel sample apps; the scorer compares technical severity (CVSS band against the reference band) and lists the metrics that differ. Priority is no longer used for the comparison because it includes the profile's mission impact.
+
+### Changed
+- Reference severities for those three apps recalibrated from the vectors (several were overstated: SQL injection or command injection behind an officer-only permission is High, not Critical; a self-only XSS is not High).
+
 ## [1.4.2] – 2026-12-12
 
 ### Added

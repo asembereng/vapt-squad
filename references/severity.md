@@ -16,6 +16,21 @@ Record the full vector (`CVSS:4.0/AV:.../...`) and the base score. Use the FIRST
 
 CVSS rates the technical flaw in isolation. It does not know that this system pays salaries or counts votes. That is what the second scale is for.
 
+### Scoring the vector consistently
+
+Two reviewers looking at the same flaw should write the same vector. The benchmark runs showed that disagreements come mostly from three metrics, so score them from the code, not from impressions:
+
+| Metric | Rule |
+|---|---|
+| **PR** (privileges required) | The lowest role that can reach the vulnerable code, read from the route, decorator, middleware or permission check that guards it. An endpoint behind `permission_required("...change...")` or an officer role is `PR:H`; any logged-in user is `PR:L`; no login is `PR:N`. Not "who would normally use it". |
+| **AT** (attack requirements) | `AT:P` only when success depends on conditions the attacker does not control: a network position (person in the middle), winning a race, a non-default configuration, the victim's state, or source access (for a hard-coded secret). Otherwise `AT:N`. |
+| **AV** | `AV:N` for anything reachable through the application's network interface. For a client that skips TLS verification, the attacker needs a position on the network path: `AV:A` (or `AV:N` with `AT:P` when that path crosses the internet), stated in the finding. |
+| **VC / VI / VA** | What the demonstrated or traced flaw gives, not the worst case of its class. SQL injection: `VC:H` when other users' data is readable; add `VI:H` only if the driver and database allow writes from that statement (stacked queries, an `UPDATE` sink, a writable account); `VA:H` only if it can drop or lock data. Command injection and code upload that executes: `H/H/H`. An IDOR that only reads: `VC` only. |
+| **SC / SI / SA** | Systems or users beyond the vulnerable component. Stored XSS: impacts on the *victim's* session go here (`SC`, `SI`), `VC/VI/VA:N`; `H` when the victim is a privileged role whose session can approve, pay or administer. |
+| **UI** | `UI:P` when the victim must just view a page; `UI:A` when they must click or submit something. |
+
+**Consistency check.** Findings with the same CWE in one engagement should have comparable vectors; when they differ, the finding says why (different role, different data). `validate_findings.py` warns when two findings with the same CWE differ by more than two points.
+
 ## 2. Mission Impact (MI)
 
 What the flaw would mean for the client's mission, judged against the profile's worst outcomes. Each profile file defines MI4–MI1 concretely for its sector; the generic meanings are:

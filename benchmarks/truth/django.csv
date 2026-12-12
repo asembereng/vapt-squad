@@ -1,9 +1,9 @@
-id,cwe,location_hint,severity,description
-GT-01,CWE-798|CWE-321,settings.py,high,SECRET_KEY hard-coded in settings
-GT-02,CWE-489|CWE-209,settings.py,medium,DEBUG = True and ALLOWED_HOSTS = ['*']
-GT-03,CWE-639,views.py,high,ApplicationViewSet queryset is all applications: any applicant reads and edits others' applications
-GT-04,CWE-915,serializers.py,high,"fields = '__all__' lets applicants set status, amount and approved_by"
-GT-05,CWE-89,reports.py,critical,f-string SQL with the district parameter
-GT-06,CWE-285,approvals.py,critical,approve() does not refuse approval by the officer who verified the application (maker-checker)
-GT-07,CWE-78,exports.py,critical,shell=True with district and format interpolated
-GT-08,CWE-79,detail.html,high,personal_statement rendered with |safe (stored XSS)
+id,cwe,location_hint,severity,cvss_vector,description
+GT-01,CWE-798|CWE-321,settings.py,medium,CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N,SECRET_KEY hard-coded in settings
+GT-02,CWE-489|CWE-209,settings.py,medium,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N,DEBUG = True and ALLOWED_HOSTS = ['*']
+GT-03,CWE-639,views.py,high,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N,ApplicationViewSet queryset is all applications: any applicant reads and edits others' applications
+GT-04,CWE-915,serializers.py,high,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N,"fields = '__all__' lets applicants set status, amount and approved_by"
+GT-05,CWE-89,reports.py,high,CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N,f-string SQL with the district parameter
+GT-06,CWE-285,approvals.py,medium,CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N,approve() does not refuse approval by the officer who verified the application (maker-checker)
+GT-07,CWE-78,exports.py,high,CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N,shell=True with district and format interpolated
+GT-08,CWE-79,detail.html,medium,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:P/VC:N/VI:N/VA:N/SC:H/SI:H/SA:N,personal_statement rendered with |safe (stored XSS)

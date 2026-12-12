@@ -64,6 +64,17 @@ def check() -> list[str]:
                 problems.append(f"{pack} {r['id']}: location hint '{r['location_hint']}' matches no file")
             if r["severity"].lower() not in ("low", "medium", "high", "critical"):
                 problems.append(f"{pack} {r['id']}: severity '{r['severity']}'")
+            if r.get("cvss_vector"):
+                try:
+                    from cvss import CVSS4
+                    s = float(CVSS4(r["cvss_vector"]).base_score)
+                    band = "critical" if s >= 9 else "high" if s >= 7 else "medium" if s >= 4 else "low"
+                    if band != r["severity"].lower():
+                        problems.append(f"{pack} {r['id']}: severity '{r['severity']}' but the reference vector scores {s} ({band})")
+                except ImportError:
+                    pass
+                except Exception as e:  # noqa: BLE001
+                    problems.append(f"{pack} {r['id']}: bad cvss_vector ({e})")
         detected, _ = detect_stacks([FIX / pack])
         if pack not in detected:
             problems.append(f"{pack}: preflight does not detect the pack in its own sample app (got {detected})")

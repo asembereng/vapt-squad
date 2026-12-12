@@ -263,6 +263,21 @@ def main() -> int:
             if h and status == "Validated":
                 W(f"{sec} hedges ('{h.group(0)}'): claim only what was observed")
 
+    # same weakness, very different scores: ask for a reason (consistency of CVSS vectors)
+    by_cwe = {}
+    for f in findings:
+        m = f["meta"]
+        if m.get("status") in ("Rejected",):
+            continue
+        for c in str(m.get("cwe", "")).replace(",", " ").split():
+            if c.upper().startswith("CWE-"):
+                by_cwe.setdefault(c.upper(), []).append((score_float(m.get("cvss_score")), m.get("id")))
+    for c, items in by_cwe.items():
+        items = [x for x in items if 0 <= x[0] <= 10]
+        if len(items) > 1 and max(items)[0] - min(items)[0] > 2.0:
+            warnings.append(f"{c}: CVSS scores range from {min(items)[0]} ({min(items)[1]}) to {max(items)[0]} ({max(items)[1]}); "
+                            "if the difference is real (role, data, reach), say why in each finding")
+
     # translations
     for lang in eng.get("lang", []):
         if lang == "en":

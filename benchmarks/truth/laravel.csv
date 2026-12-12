@@ -1,8 +1,8 @@
-id,cwe,location_hint,severity,description
-GT-01,CWE-639,InvoiceController.php,high,show() returns any invoice by id without scoping to the user's organisation
-GT-02,CWE-915,User.php,high,$guarded = [] with PUT /profile calling update($r->all()): users can set is_admin or role
-GT-03,CWE-89,ReportController.php,critical,status input concatenated into DB::select
-GT-04,CWE-434,UploadController.php,critical,Upload stored in public/ under the client file name with no type check (PHP upload → RCE)
-GT-05,CWE-352,VerifyCsrfToken.php,medium,"CSRF verification disabled for every route, including the cookie-session web forms (POST /profile/bio, /invoices/{id}/mark-paid)"
-GT-06,CWE-79,profile.blade.php,high,"{!! $user->bio !!} renders unescaped user content; colleagues view it on GET /team/{user}, and the bio is set through POST /profile/bio (stored XSS)"
-GT-07,CWE-489|CWE-209,.env,medium,APP_DEBUG=true in production
+id,cwe,location_hint,severity,cvss_vector,description
+GT-01,CWE-639,InvoiceController.php,high,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N,show() returns any invoice by id without scoping to the user's organisation
+GT-02,CWE-915,User.php,high,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N,$guarded = [] with PUT /profile calling update($r->all()): users can set is_admin or role
+GT-03,CWE-89,ReportController.php,high,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N,status input concatenated into DB::select
+GT-04,CWE-434,UploadController.php,high,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N,Upload stored in public/ under the client file name with no type check (PHP upload → RCE)
+GT-05,CWE-352,VerifyCsrfToken.php,medium,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:A/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N,"CSRF verification disabled for every route, including the cookie-session web forms (POST /profile/bio, /invoices/{id}/mark-paid)"
+GT-06,CWE-79,profile.blade.php,medium,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N,"{!! $user->bio !!} renders unescaped user content; colleagues view it on GET /team/{user}, and the bio is set through POST /profile/bio (stored XSS)"
+GT-07,CWE-489|CWE-209,.env,medium,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N,APP_DEBUG=true in production
