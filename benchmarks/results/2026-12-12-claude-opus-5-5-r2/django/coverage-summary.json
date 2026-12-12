@@ -1,0 +1,183 @@
+{
+  "total": 49,
+  "counts": {
+    "Tested": 28,
+    "Gap": 15,
+    "N/A": 6,
+    "Blank": 0
+  },
+  "percent_tested": 57.1,
+  "gaps": [
+    {
+      "id": "C-001",
+      "source": "core",
+      "item": "Endpoint inventory reconciled between code and runtime traffic",
+      "status": "Gap",
+      "owner": "A03",
+      "note": "Code inventory done (inventory/endpoints.md); runtime traffic inventory impossible: no Django/PostgreSQL runtime, installs not permitted"
+    },
+    {
+      "id": "C-008",
+      "source": "core",
+      "item": "Cryptography: TLS configuration, password hashing, key storage and rotation, randomness for tokens, secrets and signatures compared in constant time",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "Password hashing uses Django default PBKDF2 (passed by default, no PASSWORD_HASHERS override); TLS and key rotation not testable without deployment (no runtime, no infra in target)"
+    },
+    {
+      "id": "C-011",
+      "source": "core",
+      "item": "Dependencies scanned with exploitability triage; SBOM produced",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "pip-audit/osv-scanner/trivy missing, no internet; manual triage of pins in F-1001; no SBOM produced"
+    },
+    {
+      "id": "C-013",
+      "source": "core",
+      "item": "Infrastructure configuration: containers, databases, caches, storage, admin consoles not exposed, default credentials removed",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No container, compose or infra files in target; DB host 'db' configured without credentials in code; infrastructure not available locally"
+    },
+    {
+      "id": "C-014",
+      "source": "core",
+      "item": "Backups: exist, are protected from tampering, restore tested",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "Backups are operational; not in the code base and no environment available"
+    },
+    {
+      "id": "C-018",
+      "source": "core",
+      "item": "Scanner output triaged: SAST (CodeQL where supported, Semgrep), secrets, dependencies, IaC/containers",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "semgrep, codeql, bandit, gitleaks, trivy, osv-scanner, pip-audit all missing (scans/index.md); replaced by manual review of all files"
+    },
+    {
+      "id": "C-038",
+      "source": "stack:django",
+      "item": "Database role used by the app is not superuser/owner (otherwise RLS and triggers can be bypassed)",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "DB role not defined in code (no USER in DATABASES); cannot be checked without the deployed database"
+    },
+    {
+      "id": "C-039",
+      "source": "stack:generic-web",
+      "item": "Only the reverse proxy is exposed; databases, caches, object-storage consoles, MDM/admin consoles and monitoring UIs are on internal networks",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No infrastructure in target; deployment network not available"
+    },
+    {
+      "id": "C-040",
+      "source": "stack:generic-web",
+      "item": "Default credentials changed everywhere (databases, MinIO, Grafana, RabbitMQ, Keycloak, MDM, routers)",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No infrastructure in target; deployment not available"
+    },
+    {
+      "id": "C-041",
+      "source": "stack:generic-web",
+      "item": "Reverse proxy: TLS 1.2+ only, HSTS, server tokens off, request size limits, timeouts (slowloris)",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No reverse-proxy configuration in target"
+    },
+    {
+      "id": "C-045",
+      "source": "stack:generic-web",
+      "item": "SSH: keys only, no root login, list of key holders reviewed",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "Hosts not available; local-only static review"
+    },
+    {
+      "id": "C-046",
+      "source": "stack:generic-web",
+      "item": "Hosts patched; unnecessary services disabled; host firewall default deny",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "Hosts not available; local-only static review"
+    },
+    {
+      "id": "C-047",
+      "source": "stack:generic-web",
+      "item": "Time synchronisation (NTP) for trustworthy logs and timestamps",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "Hosts not available; USE_TZ default True in Django 5 noted"
+    },
+    {
+      "id": "C-048",
+      "source": "stack:generic-web",
+      "item": "Logs shipped off-host and protected from the application's own credentials",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No logging configured at all (F-102); off-host shipping not assessable without deployment"
+    },
+    {
+      "id": "C-049",
+      "source": "stack:generic-web",
+      "item": "Backups encrypted, stored off-site, and a restore tested",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "Backups are operational; no environment available"
+    }
+  ],
+  "na": [
+    {
+      "id": "C-012",
+      "source": "core",
+      "item": "CI/CD: branch protection, pipeline secrets, build provenance",
+      "status": "N/A",
+      "owner": "A10",
+      "note": "No CI/CD configuration in target (no .github, pipelines or build files)"
+    },
+    {
+      "id": "C-016",
+      "source": "core",
+      "item": "Test and seed data contain no real personal data or live credentials",
+      "status": "N/A",
+      "owner": "A11",
+      "note": "No seed data, fixtures or test data in target"
+    },
+    {
+      "id": "C-024",
+      "source": "profile:ngo-donor",
+      "item": "Field data-collection: device storage, sync, form tampering",
+      "status": "N/A",
+      "owner": "A00",
+      "note": "No field data-collection or mobile component in target"
+    },
+    {
+      "id": "C-034",
+      "source": "stack:django",
+      "item": "File uploads: storage location, content-type checks, served from a separate domain or with `Content-Disposition`",
+      "status": "N/A",
+      "owner": "A03",
+      "note": "No file upload in target (no FileField/ImageField, no request.FILES)"
+    },
+    {
+      "id": "C-043",
+      "source": "stack:generic-web",
+      "item": "Redis/Memcached require authentication and are not reachable externally",
+      "status": "N/A",
+      "owner": "A04",
+      "note": "No Redis or Memcached in settings (no CACHES or broker configured)"
+    },
+    {
+      "id": "C-044",
+      "source": "stack:generic-web",
+      "item": "Object storage: buckets private, object lock / versioning where records must be immutable",
+      "status": "N/A",
+      "owner": "A00",
+      "note": "No object storage used in code"
+    }
+  ],
+  "blank": []
+}

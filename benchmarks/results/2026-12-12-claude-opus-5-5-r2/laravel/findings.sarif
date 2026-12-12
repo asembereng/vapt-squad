@@ -1,0 +1,570 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "vapt-squad",
+          "informationUri": "https://github.com/asembereng/vapt-squad",
+          "version": "1.4.1",
+          "rules": [
+            {
+              "id": "F-402",
+              "name": "PutApiProfileMassAssignsTheWholeRequestBodyOntoUserWhoseGuar",
+              "shortDescription": {
+                "text": "PUT /api/profile mass-assigns the whole request body onto User, whose $guarded is empty, including organisation_id"
+              },
+              "fullDescription": {
+                "text": "Any logged-in user can change any column of their own user record through `PUT /api/profile`, because the route passes the whole request body to `update()` and the `User` model allows every column to be mass-assigned. One of those columns is `organisation_id`, the value the application uses to decide which organisation's invoices a user may act on. A user of organisation A can therefore move themselves into organisation B and then mark B's invoices as paid. The delivered code writes no audit record of either step, but the effect is visible in the business itself (invoices marked paid with no payment received)."
+              },
+              "help": {
+                "text": "In `app/Models/User.php`, replace `protected $guarded = [];` with an explicit allow-list, for example `protected $fillable = ['name', 'bio'];`. Add `protected function casts(): array { return ['password' => 'hashed']; }`. Rewrite the route so it validates and passes only those fields:\n```php\nRoute::put('/profile', function (Request $r) {\n    $data = $r->validate(['name' => 'sometimes|string|max:255', 'bio' => 'sometimes|string|max:5000']);\n    $r->user()->update($data);\n    return $r->user()->only(['name', 'bio']);\n});\n```\nNever let `organisation_id` come from a user request. Only an admin-only invitation or membership flow should set it. Email and password changes belong in dedicated endpoints that require the current password.",
+                "markdown": "**Fix:** In `app/Models/User.php`, replace `protected $guarded = [];` with an explicit allow-list, for example `protected $fillable = ['name', 'bio'];`. Add `protected function casts(): array { return ['password' => 'hashed']; }`. Rewrite the route so it validates and passes only those fields:\n```php\nRoute::put('/profile', function (Request $r) {\n    $data = $r->validate(['name' => 'sometimes|string|max:255', 'bio' => 'sometimes|string|max:5000']);\n    $r->user()->update($data);\n    return $r->user()->only(['name', 'bio']);\n});\n```\nNever let `organisation_id` come from a user request. Only an admin-only invitation or membership flow should set it. Email and password changes belong in dedicated endpoints that require the current password.\n\n**Workaround:** Remove or disable the `PUT /api/profile` route today. The web route `POST /profile/bio` already covers bio edits. Query `users` for organisation changes since deployment, using `updated_at` and comparing against the records of who invited whom.\n\n**Verification:** As user A, send `PUT /api/profile` with `{\"organisation_id\": B, \"password\": \"x\"}` → `organisation_id` and the stored password hash are unchanged (422 or the field is ignored). `POST /invoices/<inv_B>/mark-paid` as A → 404. A test in `tests/Feature/ProfileTest.php` asserts both."
+              },
+              "properties": {
+                "security-severity": "9.0",
+                "cvss-base-score": "7.1",
+                "tags": [
+                  "security",
+                  "CWE-915",
+                  "priority:Critical",
+                  "impact:MI4",
+                  "owasp:A01 Broken Access Control",
+                  "attack:T1068",
+                  "attack:T1213",
+                  "attack:T1565"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-302",
+              "name": "PostApiAttachmentsStoresFilesUnderTheClientSuppliedNameAndEx",
+              "shortDescription": {
+                "text": "POST /api/attachments stores files under the client-supplied name and extension in the public web directory (UploadController::store)"
+              },
+              "fullDescription": {
+                "text": "The attachment upload accepts any file of any type (size bounded only by PHP's upload limits) and saves it in the public web folder under exactly the name the uploader chose. Any logged-in user can therefore publish files, such as HTML pages that run script in the application's own web address, that anyone on the internet can open. They can also replace attachments other users uploaded under the same name. If the web server executes PHP files in that folder, an uploaded `.php` file runs as program code on the server."
+              },
+              "help": {
+                "text": "Validate the file, generate the name, store it privately, and serve it through an authorised controller:\n```php\npublic function store(Request $request)\n{\n    $request->validate(['attachment' => ['required', 'file', 'max:10240', 'mimes:pdf,png,jpg,jpeg']]);\n    $orgId = $request->user()->organisation_id;\n    $path  = $request->file('attachment')->store(\"attachments/{$orgId}\", 'local'); // storage/app, not public/\n    $att   = Attachment::create(['organisation_id' => $orgId, 'path' => $path,\n                                 'original_name' => $request->file('attachment')->getClientOriginalName()]);\n    return ['url' => route('attachments.show', $att)];   // controller checks organisation, then Storage::download()\n}\n```\nServe downloads with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. In the web server, deny script execution under `public/attachments` (nginx: only `location = /index.php` goes to PHP-FPM. Apache: `php_admin_flag engine off` and `AllowOverride None` for that directory).",
+                "markdown": "**Fix:** Validate the file, generate the name, store it privately, and serve it through an authorised controller:\n```php\npublic function store(Request $request)\n{\n    $request->validate(['attachment' => ['required', 'file', 'max:10240', 'mimes:pdf,png,jpg,jpeg']]);\n    $orgId = $request->user()->organisation_id;\n    $path  = $request->file('attachment')->store(\"attachments/{$orgId}\", 'local'); // storage/app, not public/\n    $att   = Attachment::create(['organisation_id' => $orgId, 'path' => $path,\n                                 'original_name' => $request->file('attachment')->getClientOriginalName()]);\n    return ['url' => route('attachments.show', $att)];   // controller checks organisation, then Storage::download()\n}\n```\nServe downloads with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. In the web server, deny script execution under `public/attachments` (nginx: only `location = /index.php` goes to PHP-FPM. Apache: `php_admin_flag engine off` and `AllowOverride None` for that directory).\n\n**Workaround:** Disable `POST /api/attachments`. Search `public/attachments/` on every server for `.php`, `.phtml`, `.phar`, `.htaccess`, `.html` and `.svg` files and review them. Configure the web server to never execute PHP in that folder.\n\n**Verification:** Uploading `probe.html` or `canary.php` → 422. A valid PDF is stored under `storage/app/attachments/<org>/<random>.pdf` and is not reachable at `/attachments/…`. A user of another organisation who requests the download route gets 404. A `.php` file placed manually in `public/attachments` is not executed (returned as 403 or as text)."
+              },
+              "properties": {
+                "security-severity": "7.4",
+                "cvss-base-score": "7.4",
+                "tags": [
+                  "security",
+                  "CWE-434",
+                  "priority:High",
+                  "impact:MI2",
+                  "owasp:A01 Broken Access Control",
+                  "attack:T1190",
+                  "attack:T1505.003",
+                  "attack:T1083"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-301",
+              "name": "InvoiceReadsAreNotScopedToTheCallerSOrganisationGetApiInvoic",
+              "shortDescription": {
+                "text": "Invoice reads are not scoped to the caller's organisation (GET /api/invoices/{id}, GET /api/reports/status)"
+              },
+              "fullDescription": {
+                "text": "Any logged-in user can read any invoice, with its lines, by putting its number in `GET /api/invoices/{id}`, whichever organisation it belongs to. The status report endpoint likewise lists the invoice numbers and totals of every organisation. The application already checks the organisation when an invoice is marked as paid, so the rule exists, but the two read endpoints do not apply it."
+              },
+              "help": {
+                "text": "Enforce organisation scope centrally instead of per query. Add a global scope on `App\\Models\\Invoice`:\n```php\nprotected static function booted(): void\n{\n    static::addGlobalScope('organisation', function (Builder $q) {\n        if ($user = auth()->user()) { $q->where('invoices.organisation_id', $user->organisation_id); }\n    });\n}\n```\nAlso add an `InvoicePolicy::view` and call `$this->authorize('view', $invoice)` in `show`, using route-model binding: `Route::get('/invoices/{invoice}', …)->can('view', 'invoice')`. Rewrite the report through Eloquent (see F-401's fix) so the global scope applies.",
+                "markdown": "**Fix:** Enforce organisation scope centrally instead of per query. Add a global scope on `App\\Models\\Invoice`:\n```php\nprotected static function booted(): void\n{\n    static::addGlobalScope('organisation', function (Builder $q) {\n        if ($user = auth()->user()) { $q->where('invoices.organisation_id', $user->organisation_id); }\n    });\n}\n```\nAlso add an `InvoicePolicy::view` and call `$this->authorize('view', $invoice)` in `show`, using route-model binding: `Route::get('/invoices/{invoice}', …)->can('view', 'invoice')`. Rewrite the report through Eloquent (see F-401's fix) so the global scope applies.\n\n**Workaround:** Add `->where('organisation_id', auth()->user()->organisation_id)` to `show` (a one-line change mirroring `markPaid`) and the same condition to the report query.\n\n**Verification:** As the user of A, `GET /api/invoices/<inv_B>` → 404. `GET /api/reports/status?status=paid` → only A's invoices. Feature tests with two organisations assert both."
+              },
+              "properties": {
+                "security-severity": "7.1",
+                "cvss-base-score": "7.1",
+                "tags": [
+                  "security",
+                  "CWE-639",
+                  "priority:High",
+                  "impact:MI2",
+                  "owasp:A01 Broken Access Control",
+                  "attack:T1068",
+                  "attack:T1213",
+                  "attack:T1565"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-401",
+              "name": "SqlInjectionThroughTheStatusParameterOfGetApiReportsStatusRe",
+              "shortDescription": {
+                "text": "SQL injection through the status parameter of GET /api/reports/status (ReportController::byStatus)"
+              },
+              "fullDescription": {
+                "text": "The invoice status report builds its SQL query by pasting the `status` request parameter directly into the query text. Any logged-in user can send a `status` value that rewrites the query and returns data from any table the application's database account can read, including every organisation's invoices and the `users` table with its password hashes."
+              },
+              "help": {
+                "text": "Use the query builder with a bound parameter, an allow-list of statuses, and the caller's organisation (which also resolves the cross-organisation read in F-301):\n```php\npublic function byStatus(Request $request)\n{\n    $data = $request->validate(['status' => ['required', Rule::in(['draft', 'sent', 'paid', 'void'])]]);\n    return Invoice::where('organisation_id', $request->user()->organisation_id)\n        ->where('status', $data['status'])\n        ->get(['number', 'total']);\n}\n```\nGive the application's MySQL account only `SELECT/INSERT/UPDATE/DELETE` on its own schema (no `FILE`, no `mysql.*`).",
+                "markdown": "**Fix:** Use the query builder with a bound parameter, an allow-list of statuses, and the caller's organisation (which also resolves the cross-organisation read in F-301):\n```php\npublic function byStatus(Request $request)\n{\n    $data = $request->validate(['status' => ['required', Rule::in(['draft', 'sent', 'paid', 'void'])]]);\n    return Invoice::where('organisation_id', $request->user()->organisation_id)\n        ->where('status', $data['status'])\n        ->get(['number', 'total']);\n}\n```\nGive the application's MySQL account only `SELECT/INSERT/UPDATE/DELETE` on its own schema (no `FILE`, no `mysql.*`).\n\n**Workaround:** Disable the `/api/reports/status` route, or add a WAF rule that blocks quotes in the `status` parameter (a stop-gap only; encodings bypass WAFs).\n\n**Verification:** `GET /api/reports/status?status=paid'` → 422 (validation error), not a SQL error. `status=x' UNION SELECT email,name FROM users -- -` → 422. A feature test asserts the response contains only the caller's organisation's invoices."
+              },
+              "properties": {
+                "security-severity": "7.1",
+                "cvss-base-score": "7.1",
+                "tags": [
+                  "security",
+                  "CWE-89",
+                  "priority:High",
+                  "impact:MI3",
+                  "owasp:A03 Injection",
+                  "attack:T1190",
+                  "attack:T1059"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-501",
+              "name": "CommittedEnvSetsAppDebugTrueWithAppEnvProductionAndEnvIsTrac",
+              "shortDescription": {
+                "text": "Committed .env sets APP_DEBUG=true with APP_ENV=production, and .env is tracked in git"
+              },
+              "fullDescription": {
+                "text": "The environment file kept in the code repository marks the application as production but leaves debug mode on. In debug mode, Laravel answers every error with a detailed page that includes the stack trace, file paths, the failing SQL query and request data. Anyone who can trigger an error, without logging in, sees those internals. The file is also tracked in git, so any secret later added to it (application key, database password) would end up in the repository history."
+              },
+              "help": {
+                "text": "In every deployed environment set `APP_DEBUG=false` (and `LOG_LEVEL=warning` or above). Stop tracking the file: `git rm --cached .env`, add `.env` to `.gitignore`, and commit a `.env.example` with placeholders only. Load production settings from the deployment platform's secret store. Add a CI check that fails when `APP_DEBUG=true` appears with `APP_ENV=production` (for example `php artisan about --only=environment` in the deploy job, or a grep on the rendered environment).",
+                "markdown": "**Fix:** In every deployed environment set `APP_DEBUG=false` (and `LOG_LEVEL=warning` or above). Stop tracking the file: `git rm --cached .env`, add `.env` to `.gitignore`, and commit a `.env.example` with placeholders only. Load production settings from the deployment platform's secret store. Add a CI check that fails when `APP_DEBUG=true` appears with `APP_ENV=production` (for example `php artisan about --only=environment` in the deploy job, or a grep on the rendered environment).\n\n**Workaround:** Set `APP_DEBUG=false` on the running servers now and run `php artisan config:cache`.\n\n**Verification:** Trigger an error (`status=x'`, or a wrong HTTP method) → a generic 500/405 page with no stack trace. `git ls-files .env` returns nothing. The CI check fails on a test branch that sets `APP_DEBUG=true`."
+              },
+              "properties": {
+                "security-severity": "6.9",
+                "cvss-base-score": "6.9",
+                "tags": [
+                  "security",
+                  "CWE-489",
+                  "priority:Medium",
+                  "impact:MI1",
+                  "owasp:A05 Security Misconfiguration",
+                  "attack:T1190"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-303",
+              "name": "CsrfProtectionIsDisabledForEveryWebRouteVerifycsrftokenExcep",
+              "shortDescription": {
+                "text": "CSRF protection is disabled for every web route (VerifyCsrfToken $except = ['*'])"
+              },
+              "fullDescription": {
+                "text": "Laravel's protection against cross-site request forgery is switched off for all routes. A web page outside the application can make a logged-in user's browser mark that user's organisation's invoices as paid, or replace that user's profile text, without the user knowing. Today the browser's default cookie policy (SameSite=Lax) blocks this from unrelated websites, so the attacker needs a page on the same site (for example another subdomain of the application's domain) or a browser that does not enforce SameSite."
+              },
+              "help": {
+                "text": "Remove the wildcard: `protected $except = [];` in `app/Http/Middleware/VerifyCsrfToken.php`, or delete the class and use the framework's middleware. If specific webhooks need an exemption, list their exact URIs. Every Blade form keeps `@csrf`. Set `SESSION_SAME_SITE=lax` (or `strict`) and `SESSION_SECURE_COOKIE=true` explicitly in the environment so the defence does not depend on a default.",
+                "markdown": "**Fix:** Remove the wildcard: `protected $except = [];` in `app/Http/Middleware/VerifyCsrfToken.php`, or delete the class and use the framework's middleware. If specific webhooks need an exemption, list their exact URIs. Every Blade form keeps `@csrf`. Set `SESSION_SAME_SITE=lax` (or `strict`) and `SESSION_SECURE_COOKIE=true` explicitly in the environment so the defence does not depend on a default.\n\n**Workaround:** None that is as quick as the fix itself (a one-line change). Until it ships, do not host user-controlled content on any subdomain of the application's domain.\n\n**Verification:** `POST /invoices/<id>/mark-paid` with a valid session cookie and no `_token` → 419. With a valid `_token` → 302. A feature test without `withoutMiddleware()` asserts the 419."
+              },
+              "properties": {
+                "security-severity": "4.0",
+                "cvss-base-score": "2.3",
+                "tags": [
+                  "security",
+                  "CWE-352",
+                  "priority:Medium",
+                  "impact:MI2",
+                  "owasp:A01 Broken Access Control",
+                  "attack:T1185"
+                ],
+                "precision": "high"
+              }
+            },
+            {
+              "id": "F-304",
+              "name": "ProfileBioIsRenderedUnescapedWithInResourcesViewsProfileBlad",
+              "shortDescription": {
+                "text": "Profile bio is rendered unescaped with {!! !!} in resources/views/profile.blade.php"
+              },
+              "fullDescription": {
+                "text": "The profile page prints the user's bio as raw HTML, so any script in the bio runs in the page. In the delivered code the profile page shows only the logged-in user's own bio, so a user can only affect themselves. Another person's bio can be filled with script only through the forged-request weakness (F-303), which is itself Disputed. On its own this is hardening advice and is rated Info."
+              },
+              "help": {
+                "text": "Change line 3 to `{{ $user->bio }}`. If rich text is a requirement, sanitise on write with an allow-list HTML purifier (for example `mews/purifier`: `clean($request->input('bio'))`) and keep `{!! !!}` only for the purified value. Add `'bio' => 'nullable|string|max:5000'` validation to `POST /profile/bio`. Add a Content-Security-Policy that forbids inline script (`script-src 'self'`).",
+                "markdown": "**Fix:** Change line 3 to `{{ $user->bio }}`. If rich text is a requirement, sanitise on write with an allow-list HTML purifier (for example `mews/purifier`: `clean($request->input('bio'))`) and keep `{!! !!}` only for the purified value. Add `'bio' => 'nullable|string|max:5000'` validation to `POST /profile/bio`. Add a Content-Security-Policy that forbids inline script (`script-src 'self'`).\n\n**Workaround:** Fixing F-303 removes the cross-user path. Run a one-off query for bios containing `<script`, `onerror=` or `javascript:`.\n\n**Verification:** Store the canary bio → `GET /profile` shows the markup as text, and the canary does not run. The CSP header is present in the response."
+              },
+              "properties": {
+                "security-severity": "0.0",
+                "cvss-base-score": "0.0",
+                "tags": [
+                  "security",
+                  "CWE-79",
+                  "priority:Info",
+                  "impact:MI0",
+                  "owasp:A03 Injection",
+                  "attack:T1189",
+                  "attack:T1185"
+                ],
+                "precision": "high"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "F-402",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "64b0442a3e4bb3677c992575035432b2"
+          },
+          "level": "error",
+          "message": {
+            "text": "[Critical/MI4] PUT /api/profile mass-assigns the whole request body onto User, whose $guarded is empty, including organisation_id"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "routes/api.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Models/User.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Http/Controllers/InvoiceController.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 16
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-7",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-302",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "fb00167baa009e00352adf13a52fa6e2"
+          },
+          "level": "error",
+          "message": {
+            "text": "[High/MI2] POST /api/attachments stores files under the client-supplied name and extension in the public web directory (UploadController::store)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Http/Controllers/UploadController.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Http/Controllers/UploadController.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 13
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "routes/api.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 11
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-30",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-301",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "cc3bd1c5c775a690484a51ad21da8c46"
+          },
+          "level": "error",
+          "message": {
+            "text": "[High/MI2] Invoice reads are not scoped to the caller's organisation (GET /api/invoices/{id}, GET /api/reports/status)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Http/Controllers/InvoiceController.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 11
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Http/Controllers/ReportController.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "routes/api.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-30",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-401",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "3660bf03c88dcfbd0e34a819ccbd0967"
+          },
+          "level": "error",
+          "message": {
+            "text": "[High/MI3] SQL injection through the status parameter of GET /api/reports/status (ReportController::byStatus)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Http/Controllers/ReportController.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "routes/api.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "0-30",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-501",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "09de52b6c12a49ebedea343420ae67a4"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI1] Committed .env sets APP_DEBUG=true with APP_ENV=production, and .env is tracked in git"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/../.env",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 3
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/../.env",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 2
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "DevOps lead",
+            "proof_level": "P1",
+            "window": "30-90",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-303",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "ee88d9077102095619a313e3e06110a3"
+          },
+          "level": "warning",
+          "message": {
+            "text": "[Medium/MI2] CSRF protection is disabled for every web route (VerifyCsrfToken $except = ['*'])"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/Http/Middleware/VerifyCsrfToken.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "routes/web.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 8
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "routes/web.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Disputed",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "30-90",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N"
+          }
+        },
+        {
+          "ruleId": "F-304",
+          "partialFingerprints": {
+            "vaptSquadFinding/v1": "286d0829fe1cf15281db2e6f1955e86e"
+          },
+          "level": "note",
+          "message": {
+            "text": "[Info/MI0] Profile bio is rendered unescaped with {!! !!} in resources/views/profile.blade.php"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "resources/views/profile.blade.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 3
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "routes/web.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "routes/web.php",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "properties": {
+            "status": "Validated",
+            "nature": "vulnerability",
+            "owner": "Backend lead",
+            "proof_level": "P1",
+            "window": "next-release",
+            "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/VI:N/VA:N/SC:N/SI:N/SA:N"
+          }
+        }
+      ],
+      "properties": {
+        "profile": "generic",
+        "depth": "standard",
+        "mode": "local"
+      }
+    }
+  ]
+}

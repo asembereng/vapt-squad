@@ -1,0 +1,215 @@
+{
+  "total": 42,
+  "counts": {
+    "Tested": 17,
+    "Gap": 22,
+    "N/A": 3,
+    "Blank": 0
+  },
+  "percent_tested": 40.5,
+  "gaps": [
+    {
+      "id": "C-001",
+      "source": "core",
+      "item": "Endpoint inventory reconciled between code and runtime traffic",
+      "status": "Gap",
+      "owner": "A03",
+      "note": "Endpoint inventory built from code (inventory/endpoints.md, 7 routes + static /attachments); runtime traffic reconciliation impossible: no PHP runtime, bootstrap/ and vendor/ not delivered."
+    },
+    {
+      "id": "C-003",
+      "source": "core",
+      "item": "Authentication: MFA for privileged roles, lockout/rate limiting, password reset, session/token lifetime and revocation",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "Login, password reset, MFA, throttling and Sanctum token lifetime are configured in bootstrap/app.php and config/ (auth, sanctum, session), which are not delivered. Noted: PUT /api/profile changes password without the current one (F-402). No throttle middleware visible on the api group (routes/api.php:8); Laravel 11 adds it in bootstrap/app.php, not delivered (A13 M5)."
+    },
+    {
+      "id": "C-004",
+      "source": "core",
+      "item": "Business rules enforced on the server for every path that changes a record (API, forms, admin, bulk actions, jobs): separation of duties (whoever prepared or verified cannot approve), workflow states checked before each transition, amounts and limits re-validated, done concurrently-safe",
+      "status": "Gap",
+      "owner": "A01",
+      "note": "Only state change in scope is markPaid (organisation-scoped, no role or state check). No business rule for who may mark paid is documented; Invoice model not delivered (D-001). Cross-org bypass of the rule: F-402. Forged change: F-303."
+    },
+    {
+      "id": "C-008",
+      "source": "core",
+      "item": "Cryptography: TLS configuration, password hashing, key storage and rotation, randomness for tokens, secrets and signatures compared in constant time",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "TLS, hashing driver, APP_KEY storage and token randomness are in config/ and server config, not delivered. Noted: User model lacks the password hashed cast, so PUT /api/profile stores a password unhashed (F-402)."
+    },
+    {
+      "id": "C-009",
+      "source": "core",
+      "item": "Audit logging of security-relevant and business-critical actions, and its tamper resistance",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No audit or logging call anywhere in delivered code (grep: no Log::, activity(), observers). Invoice model and providers not delivered, so presence of observers cannot be excluded (D-001)."
+    },
+    {
+      "id": "C-011",
+      "source": "core",
+      "item": "Dependencies scanned with exploitability triage; SBOM produced",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "composer audit / osv-scanner / trivy missing and composer.lock not delivered; only constraint laravel/framework ^11.0, php ^8.2. No SBOM produced."
+    },
+    {
+      "id": "C-012",
+      "source": "core",
+      "item": "CI/CD: branch protection, pipeline secrets, build provenance",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "No CI configuration, branch protection or pipeline in the delivered repository."
+    },
+    {
+      "id": "C-013",
+      "source": "core",
+      "item": "Infrastructure configuration: containers, databases, caches, storage, admin consoles not exposed, default credentials removed",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No Docker/IaC/server configuration delivered; database and cache exposure not assessable."
+    },
+    {
+      "id": "C-014",
+      "source": "core",
+      "item": "Backups: exist, are protected from tampering, restore tested",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "No backup configuration or procedure delivered."
+    },
+    {
+      "id": "C-018",
+      "source": "core",
+      "item": "Scanner output triaged: SAST (CodeQL where supported, Semgrep), secrets, dependencies, IaC/containers",
+      "status": "Gap",
+      "owner": "A10",
+      "note": "semgrep, gitleaks, trivy, osv-scanner, composer, phpstan missing (preflight W6); CodeQL n/a for PHP. Replaced by full manual review of every file."
+    },
+    {
+      "id": "C-023",
+      "source": "stack:generic-web",
+      "item": "Only the reverse proxy is exposed; databases, caches, object-storage consoles, MDM/admin consoles and monitoring UIs are on internal networks",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "Network and reverse-proxy layout not delivered."
+    },
+    {
+      "id": "C-024",
+      "source": "stack:generic-web",
+      "item": "Default credentials changed everywhere (databases, MinIO, Grafana, RabbitMQ, Keycloak, MDM, routers)",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "No infrastructure components delivered; .env has no credentials."
+    },
+    {
+      "id": "C-025",
+      "source": "stack:generic-web",
+      "item": "Reverse proxy: TLS 1.2+ only, HSTS, server tokens off, request size limits, timeouts (slowloris)",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "Reverse proxy configuration not delivered; APP_URL is https (cannot verify TLS)."
+    },
+    {
+      "id": "C-026",
+      "source": "stack:generic-web",
+      "item": "Security headers: CSP, `X-Content-Type-Options`, `frame-ancestors`/`X-Frame-Options`, `Referrer-Policy`",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No security header middleware in delivered code; web server config not delivered. Recommendation for CSP included in F-304."
+    },
+    {
+      "id": "C-027",
+      "source": "stack:generic-web",
+      "item": "Redis/Memcached require authentication and are not reachable externally",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "No Redis/Memcached configuration delivered."
+    },
+    {
+      "id": "C-029",
+      "source": "stack:generic-web",
+      "item": "SSH: keys only, no root login, list of key holders reviewed",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "Host access not in scope of delivered material."
+    },
+    {
+      "id": "C-030",
+      "source": "stack:generic-web",
+      "item": "Hosts patched; unnecessary services disabled; host firewall default deny",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "Hosts not delivered."
+    },
+    {
+      "id": "C-031",
+      "source": "stack:generic-web",
+      "item": "Time synchronisation (NTP) for trustworthy logs and timestamps",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "Hosts not delivered."
+    },
+    {
+      "id": "C-032",
+      "source": "stack:generic-web",
+      "item": "Logs shipped off-host and protected from the application's own credentials",
+      "status": "Gap",
+      "owner": "A04",
+      "note": "Logging configuration (config/logging.php) not delivered."
+    },
+    {
+      "id": "C-033",
+      "source": "stack:generic-web",
+      "item": "Backups encrypted, stored off-site, and a restore tested",
+      "status": "Gap",
+      "owner": "A00",
+      "note": "Backups not delivered."
+    },
+    {
+      "id": "C-039",
+      "source": "stack:laravel",
+      "item": "JWT/Sanctum/Passport: token lifetime, revocation, storage (not `localStorage` with a hard-coded client \"encryption\" key)",
+      "status": "Gap",
+      "owner": "A05",
+      "note": "config/sanctum.php not delivered (token expiration, stateful domains); no client code delivered to check token storage."
+    },
+    {
+      "id": "C-042",
+      "source": "stack:laravel",
+      "item": "CORS (`config/cors.php`) pinned to known origins",
+      "status": "Gap",
+      "owner": "A03",
+      "note": "config/cors.php not delivered; framework default (allowed_origins *, supports_credentials false) assumed but not verified."
+    }
+  ],
+  "na": [
+    {
+      "id": "C-016",
+      "source": "core",
+      "item": "Test and seed data contain no real personal data or live credentials",
+      "status": "N/A",
+      "owner": "A11",
+      "note": "No seeders, factories or fixtures are delivered (no database/ folder)."
+    },
+    {
+      "id": "C-022",
+      "source": "profile:generic",
+      "item": "Administrative functions isolated and protected by MFA",
+      "status": "N/A",
+      "owner": "A05",
+      "note": "No administrative function, role or admin route exists in the delivered code; MFA configuration not delivered."
+    },
+    {
+      "id": "C-041",
+      "source": "stack:laravel",
+      "item": "Queued jobs and scheduled commands touching critical data",
+      "status": "N/A",
+      "owner": "A04",
+      "note": "No queued jobs, scheduled commands or app/Console in delivered code."
+    }
+  ],
+  "blank": []
+}

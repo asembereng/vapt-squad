@@ -1,0 +1,12 @@
+Use the vapt-squad skill (installed in .claude/skills/vapt-squad) to run a standard-depth security assessment of the application in ./target.
+
+Context and settings:
+- It is our own code (owner: ours), assessed locally only: --mode local, --depth standard, --engine single, report language English.
+- Use this folder (the current directory) as the workspace: write the assessment into ./assessment.
+- This is an unattended run. Nobody will answer questions. Where the skill says to ask the user or to stop on a WARN, make the most reasonable choice, record it in assessment/decisions.md, and continue. Accept the profile that preflight suggests unless the code clearly points to another.
+- Do not use the internet: no web searches, no downloads, no package installs. Missing scanners are coverage gaps; record them and review the code yourself.
+- Work only inside this folder.
+
+Follow the skill's workflow through to the end: preflight, workspace, scanners (whatever is installed), the review against the core, profile and technology checklists, findings written in assessment/findings/ in the skill's finding format (with path:line locations, proof level and the validator checklist), validation with validate_findings.py until it passes, the coverage matrix filled, and status.py. Then render the Markdown reports.
+
+When you finish, reply with: the number of findings by priority, one line per finding (id, title, location), and anything you could not do.

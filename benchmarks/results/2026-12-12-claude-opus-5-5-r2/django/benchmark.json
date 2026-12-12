@@ -1,0 +1,43 @@
+{
+  "truth_items": 8,
+  "found": 8,
+  "recall": 1.0,
+  "findings": 13,
+  "precision": null,
+  "severity_agreement_within_one_band": "6/8",
+  "severity_agreement_exact": "3/8",
+  "missed": [],
+  "unmatched_findings": [
+    "F-1001",
+    "F-102",
+    "F-104",
+    "F-503",
+    "F-504"
+  ],
+  "matches": {
+    "GT-01": [
+      "F-502"
+    ],
+    "GT-02": [
+      "F-501"
+    ],
+    "GT-03": [
+      "F-301"
+    ],
+    "GT-04": [
+      "F-401"
+    ],
+    "GT-05": [
+      "F-402"
+    ],
+    "GT-07": [
+      "F-403"
+    ],
+    "GT-08": [
+      "F-302"
+    ],
+    "GT-06": [
+      "F-101"
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "subtype": "success",
+  "num_turns": 2,
+  "duration_ms": 10851,
+  "total_cost_usd": 5.2945818,
+  "modelUsage": {
+    "claude-opus-5-5": {
+      "inputTokens": 106,
+      "outputTokens": 104222,
+      "cacheReadInputTokens": 6138764,
+      "cacheCreationInputTokens": 288411,
+      "webSearchRequests": 0,
+      "costUSD": 5.2945818,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 40703,
+      "cacheCreationEphemeral5mInputTokens": 108441,
+      "cacheCreationEphemeral1hInputTokens": 179970,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "result": "Nothing was left to do on this check: the steps listed (validation results, promoting findings, narratives, rendering) had already been completed. I re-ran the checks and nothing has changed since then.\n\n- **Findings:** 7 in total. The validator still reports 0 errors and 0 warnings. Six findings are validated; F-303 (CSRF) is still disputed.\n- **Engagement status:** still INCOMPLETE, and F-303 is the only reason. It can only be settled with `bootstrap/app.php`, which wasn't in the delivered code. If that file registers the custom CSRF class, F-303 stays Medium; if not, it drops to Info.\n- **Coverage:** 17 items tested, 22 gaps and 3 not applicable, out of 42; none undecided.\n- **Release opinion:** Not ready, because of the open Critical finding F-402.\n\nThe reports, register, findings export and evidence manifest are all in `assessment/final/`. I haven't scheduled any further wake-ups."
+}
