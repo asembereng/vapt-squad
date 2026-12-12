@@ -14,7 +14,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import (CHECK_OUTCOMES, CHECKS, CONFIDENCES, DETECTED, EFFORTS, IMPACTS, NATURES, PRIORITIES,  # noqa: E402
+import authlib  # noqa: E402
+from _common import (CHECK_OUTCOMES, CHECKS, PROOF_LEVELS, CONFIDENCES, DETECTED, EFFORTS, IMPACTS, NATURES, PRIORITIES,  # noqa: E402
                      PRIORITY_RANK, REQUIRED_KEYS, STATUSES, WINDOWS, cvss_band, expected_priority,
                      load_engagement, load_findings, scan_secrets, score_float)
 
@@ -120,6 +121,7 @@ def main() -> int:
         have_cvss = False
 
     targets = [Path(x) for x in (eng.get("targets") or {}).get("local", [])]
+    cred_terms = authlib.secret_terms(eng.get("auth") or {})
     for f in findings:
         fid = f["path"].name
         E = lambda m: errors.append(f"{fid}: {m}")  # noqa: E731
@@ -223,6 +225,28 @@ def main() -> int:
         for k, v in checks.items():
             if v == "N/A" and k not in validation_text:
                 W(f"check {k} is N/A without a reason naming it in the Validation section")
+
+        # proof level
+        pl = str(m.get("proof_level", "") or "").upper()
+        if pl and pl not in PROOF_LEVELS:
+            E(f"proof_level '{pl}' not in {list(PROOF_LEVELS)}")
+        elif status in ("Validated", "Accepted-Risk", "Fixed") and m.get("nature") != "exploitation" and not pl:
+            E(f"{status} without proof_level (P0–P4, see finding-schema.md)")
+        if pl == "P0" and status in ("Validated", "Accepted-Risk", "Fixed"):
+            E("proof_level P0 (scanner or pattern only) cannot be Validated: trace it (P1) or reject it")
+        if pl == "P0" and m.get("confidence") != "suspected":
+            E("proof_level P0 means confidence 'suspected'")
+        if m.get("confidence") == "confirmed" and pl in ("", "P0") and m.get("nature") != "exploitation":
+            E("confidence 'confirmed' needs proof_level P1 or higher")
+        if m.get("proof_blocked") and pl in ("P3", "P4"):
+            E("proof_blocked is for findings stopped before impact could be shown; P3/P4 were reached")
+        if m.get("proof_blocked") and "block" not in f["sections"].get("evidence", "").lower():
+            W("proof_blocked set: say in Evidence what external constraint stopped the proof (not a security control)")
+
+        # test-account credentials must never appear (write $username, $password, $totp, $token)
+        for val, ph in cred_terms.items():
+            if val in f["raw"]:
+                E(f"contains the value of a test credential: replace it with {ph}")
 
         # every cited code location must exist (anti-hallucination)
         for msg, is_error in check_locations(m.get("location"), targets):

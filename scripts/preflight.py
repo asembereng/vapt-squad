@@ -20,6 +20,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import authlib  # noqa: E402
+import guardlib  # noqa: E402
 from _common import DEPTHS, PROFILES, STACKS  # noqa: E402
 
 PROFILE_DEFAULTS = {
@@ -225,6 +227,8 @@ def main() -> int:
     ap.add_argument("--prod-hosts", help="production hosts: never actively tested")
     ap.add_argument("--lab-networks", help="isolated lab CIDRs local testing may reach (default 127.0.0.0/8,::1/128,172.16.0.0/12)")
     ap.add_argument("--fix", action="store_true", help="let agents propose fix patches (local copy only)")
+    ap.add_argument("--avoid-paths", help="files or globs no agent may read, search or change (vendored code, other clients' data)")
+    ap.add_argument("--validate-auth", action="store_true", help="check the test logins, then stop before the assessment")
     ap.add_argument("--fail-on", choices=["critical", "high", "medium", "low", "none"], help="CI gate threshold")
     ap.add_argument("--auth-ref")
     ap.add_argument("--prod")
@@ -322,6 +326,31 @@ def main() -> int:
             stops.append(("S8", f"--end-date '{end_date}' is not YYYY-MM-DD.", "Use the format 2027-01-31."))
     elif mode in ("hosted", "hybrid"):
         warns.append(("W10", "Hosted testing without --end-date.", "Set the last authorised day so the gate stops testing after it."))
+    # --- authenticated testing
+    auth = cfg.get("auth") or {}
+    if auth:
+        auth_errors, auth_warns = authlib.validate(auth)
+        for p in authlib.literal_credentials(auth):
+            stops.append(("S9", f"Credential written in the config ({p}).",
+                          "Remove it, rotate it if the file was shared, and name an environment variable instead (password_env: VAPT_CLERK_PASS)."))
+        for e in auth_errors:
+            if "literal credential" not in e:
+                warns.append(("W13", f"Auth block: {e}", "Fix the auth block, then run scripts/auth_check.py."))
+        for w in auth_warns:
+            warns.append(("W14", w, "Add test accounts, or accept that horizontal/vertical authorization tests become coverage gaps."))
+        unset = [s for s in authlib.env_status(auth) if not s["set"]]
+        if unset:
+            warns.append(("W13", "Credential variables not set: " + ", ".join(f"{s['env']} ({s['role']})" for s in unset) + ".",
+                          "Set them in the shell that runs the agent; never in a file inside the target or workspace."))
+    elif get("validate_auth"):
+        stops.append(("S10", "--validate-auth without an auth block in the config.", "Add an auth block (see assets/templates/engagement.example.yaml)."))
+    avoid_paths = split_list(get("avoid_paths"))
+    if avoid_paths and local_paths:
+        for pat in avoid_paths:
+            if not any(guardlib._avoid_match(str(f.relative_to(root)), [pat]) for root in local_paths
+                       for f in iter_files(root, limit=20000)):
+                warns.append(("W15", f"avoid_paths entry '{pat}' matches no file in the target.",
+                              "Check the spelling: a rule that matches nothing protects nothing."))
     if get("lab_networks"):
         warns.append(("W12", f"--lab-networks {get('lab_networks')}.",
                       "Confirm these ranges are an isolated lab, not an office or client network."))
@@ -413,6 +442,8 @@ def main() -> int:
         "fail_on": get("fail_on") or ("high" if mode == "diff" else "none"),
         "data_residency": residency, "owner": owner,
         "out_of_scope": split_list(get("out_of_scope")),
+        "avoid_paths": avoid_paths, "validate_auth_only": bool(get("validate_auth")),
+        "auth": auth,
         "profile": profile, "profile_suggested": suggested, "annex": annex,
         "stacks": stacks, "stack_evidence": stack_evidence,
         "standards": standards,

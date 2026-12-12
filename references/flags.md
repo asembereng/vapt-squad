@@ -26,6 +26,8 @@ Flags can come from the command line, from a config file (`--config engagement.y
 | `--client` | text | none | Client name (used in reports and to decide ownership checks). |
 | `--owner` | `ours`, `client`, `third-party` | `ours` | Who owns the code. `client`/`third-party` with local mode still needs the owner's consent reference in `--auth-ref`. |
 | `--out-of-scope` | comma-separated | none | Hosts, paths or modules never to touch. |
+| `--avoid-paths` | files, folders or globs | none | Code no agent may read, search or change (another client's data, vendored code under separate review). Enforced by the gate on file tools and shell commands. |
+| `--validate-auth` | flag | off | Check the test logins (`auth_check.py`), report, and stop before the assessment. Needs an `auth` block in the config. |
 
 ### What to apply
 | Flag | Values | Default |
@@ -118,6 +120,8 @@ Preflight applies these rules. They encode practice from OWASP WSTG/ASVS, PTES, 
 | S6 | No target, or target path does not exist | Nothing to assess. |
 | S7 | `--mode diff` without `--base`, or the target is not a git repository | There is no change to review. |
 | S8 | `--end-date` in the past or malformed | The authorisation window has closed. |
+| S9 | A credential written literally in the config's `auth` block | Credentials in files end up in repositories and reports. Name environment variables instead, and rotate anything already shared. |
+| S10 | `--validate-auth` without an `auth` block | There is nothing to validate. |
 
 ### WARN: needs explicit confirmation
 | ID | Rule | Why |
@@ -134,6 +138,9 @@ Preflight applies these rules. They encode practice from OWASP WSTG/ASVS, PTES, 
 | W10 | Hosted/hybrid without `--end-date` | Testing should stop when the authorisation ends. |
 | W11 | `--fix` on code we do not own | The client may not want proposed patches. |
 | W12 | `--lab-networks` set | Confirm the ranges are an isolated lab, not an office or client network. |
+| W13 | `auth` block incomplete, or credential variables not set | Logged-in testing will fail partway; fix it and run `auth_check.py` first. |
+| W14 | Fewer than two test accounts | Horizontal and vertical authorization tests need at least two accounts; otherwise they become coverage gaps. |
+| W15 | An `--avoid-paths` entry matches no file | A rule that matches nothing protects nothing; check the spelling. |
 
 ### NOTICE: informational
 - Standards added automatically by the profile.

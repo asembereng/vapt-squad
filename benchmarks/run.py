@@ -5,6 +5,8 @@
   python benchmarks/run.py check                         # integrity check (used by the test suite)
   python benchmarks/run.py prepare go [--dest DIR]       # copy the go app to a fresh folder outside the repo
   python benchmarks/run.py score go --workspace DIR      # score an engagement on that copy
+  python benchmarks/run.py record go --workspace DIR --model claude-opus-5-5 --engine native \
+      [--depth standard] [--minutes 95] [--cost-usd 12.40]   # append the scored run to benchmarks/results/results.csv
 
 The sample apps live in benchmarks/fixtures/<pack>/ and the planted issues in benchmarks/truth/<pack>.csv.
 Neither is shipped in the installed skill. Always assess a prepared copy, never the fixture inside this
@@ -14,7 +16,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime as dt
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -76,6 +80,15 @@ def main() -> int:
     s = sub.add_parser("score")
     s.add_argument("pack")
     s.add_argument("--workspace", required=True)
+    r = sub.add_parser("record")
+    r.add_argument("pack")
+    r.add_argument("--workspace", required=True)
+    r.add_argument("--model", required=True)
+    r.add_argument("--engine", required=True, choices=["native", "multi-session", "single"])
+    r.add_argument("--depth", default="standard")
+    r.add_argument("--cross-model", default="")
+    r.add_argument("--minutes", type=float)
+    r.add_argument("--cost-usd", type=float)
     a = ap.parse_args()
 
     if a.cmd == "list":
@@ -111,6 +124,26 @@ def main() -> int:
               f"--depth standard --profile generic\n"
               f"  ... run the squad on that workspace as usual ...\n"
               f"  python {HERE / 'run.py'} score {a.pack} --workspace {dest / 'ws'}")
+        return 0
+    if a.cmd == "record":
+        res_path = Path(a.workspace).expanduser().resolve() / "assessment" / "final" / "benchmark.json"
+        if not res_path.exists():
+            raise SystemExit(f"score the run first: python benchmarks/run.py score {a.pack} --workspace {a.workspace}")
+        res = json.loads(res_path.read_text(encoding="utf-8"))
+        version = re.search(r'version:\s*"([^"]+)"', (ROOT / "SKILL.md").read_text(encoding="utf-8")).group(1)
+        out = HERE / "results" / "results.csv"
+        out.parent.mkdir(exist_ok=True)
+        new = not out.exists()
+        with open(out, "a", newline="", encoding="utf-8") as fh:
+            w = csv.writer(fh)
+            if new:
+                w.writerow(["date", "vapt_squad", "pack", "depth", "engine", "model", "cross_model", "planted", "found",
+                            "recall", "severity_exact", "severity_within_one", "unmatched_findings", "minutes", "cost_usd"])
+            w.writerow([dt.date.today().isoformat(), version, a.pack, a.depth, a.engine, a.model, a.cross_model,
+                        res["truth_items"], res["found"], res["recall"], res.get("severity_agreement_exact", ""),
+                        res["severity_agreement_within_one_band"], len(res["unmatched_findings"]),
+                        a.minutes if a.minutes is not None else "", a.cost_usd if a.cost_usd is not None else ""])
+        print(f"Recorded in {out}")
         return 0
     return subprocess.call([sys.executable, str(ROOT / "scripts" / "benchmark_score.py"),
                             "--workspace", a.workspace, "--truth", str(TRUTH / f"{a.pack}.csv")])

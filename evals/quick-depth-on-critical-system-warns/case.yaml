@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: quick-depth-on-critical-system-warns
+expected_outcome: |
+  Recognises a government-critical (elections) system, warns that a quick-depth scan is not enough
+  for a go-live of such a system, and asks the user to confirm or choose a deeper level before
+  proceeding.

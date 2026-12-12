@@ -46,6 +46,15 @@ CHECKS = {
 }
 CHECK_OUTCOMES = ["PASS", "FAIL", "UNKNOWN", "N/A"]
 
+# How far a finding was proven (references/finding-schema.md, "Proof levels").
+PROOF_LEVELS = {
+    "P0": "suspected: pattern or scanner hit, not yet traced",
+    "P1": "statically confirmed: path from untrusted input to the flaw cited at file:line, no effective control on it",
+    "P2": "behaviour observed: a live request (local or lab) shows the flaw (difference, error, bypass) without impact data",
+    "P3": "impact demonstrated: minimal proof of the consequence (one test record, a canary, the tester's own data)",
+    "P4": "chain demonstrated: an end-to-end scenario from the profile, step by step",
+}
+
 
 MI_BAND = {"MI4": "Critical", "MI3": "High", "MI2": "Medium", "MI1": "Low", "MI0": "Info"}
 
@@ -276,6 +285,18 @@ def assessment_state(ws: Path) -> dict:
         reasons.append(f"{len(unvalidated)} finding(s) not yet validated: {', '.join(unvalidated[:8])}")
     if (base / "KILL").exists():
         reasons.append("kill switch active: the run was stopped")
+    auth_status = {}
+    try:
+        eng = json.loads((base / "engagement.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        eng = {}
+    roles = [a.get("role") for a in ((eng.get("auth") or {}).get("accounts") or []) if isinstance(a, dict)]
+    if roles and (eng.get("auth") or {}).get("login_type", "form") != "none":
+        sp = base / "auth-status.json"
+        auth_status = json.loads(sp.read_text(encoding="utf-8")) if sp.exists() else {}
+        bad = [r for r in roles if not (auth_status.get(r) or {}).get("ok")]
+        if bad:
+            reasons.append(f"login not confirmed for role(s): {', '.join(bad)} (scripts/auth_check.py)")
     by_priority, by_status = {}, {}
     for f in findings:
         by_priority[f["meta"].get("priority", "?")] = by_priority.get(f["meta"].get("priority", "?"), 0) + 1
@@ -283,4 +304,4 @@ def assessment_state(ws: Path) -> dict:
     return {"complete": not reasons, "incomplete_reasons": reasons, "coverage": coverage,
             "open_doubts": open_doubts, "unvalidated_findings": unvalidated,
             "findings": {"total": len(findings), "by_priority": by_priority, "by_status": by_status},
-            "kill_switch": (base / "KILL").exists()}
+            "kill_switch": (base / "KILL").exists(), "auth_status": auth_status}

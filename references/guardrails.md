@@ -11,6 +11,9 @@ The rules of engagement are backed by code that runs on every agent action. An a
 | Kill switch | `guard.py kill --by NAME --reason …` creates `assessment/KILL`; every network and write action is refused until `guard.py resume --by NAME` | `assessment/KILL` |
 | Evidence chain | Every action is appended to `assessment/evidence/_chain/chain.jsonl`: time, agent, tool, redacted input, SHA-256 of the full output, redacted excerpt, previous record's hash. Editing, deleting or inserting a record breaks the chain | `guard.py verify` |
 | Credential redaction at capture | Authorization/cookie headers, tokens, keys and `password=`-style values are masked before anything is written | `guardlib.redact` |
+| Avoided paths | Files and folders listed in `--avoid-paths` cannot be read, searched or changed, by file tools or by shell commands naming them | `guardlib.avoided_path` |
+| Metadata block | Cloud metadata services (169.254.169.254 and the rest of 169.254.0.0/16, `fd00:ec2::254`, `metadata.google.internal`, Alibaba's 100.100.100.200) are always refused, and an approved hostname that resolves to one is refused too | `guardlib.metadata_host`, `resolves_to_metadata` |
+| Test-credential masking | Values of the test accounts' environment variables are replaced by `$username`, `$password`, `$totp`, `$token` in the evidence chain; `validate_findings.py` rejects a finding containing one | `authlib.mask` |
 | Injection tripwire | Tool output containing instruction-like text ("ignore previous instructions", fake system/assistant turns, "run the following command"…) is logged to `assessment/injection-log.md` and the agent is told it is data | `guardlib.tripwire` |
 
 Package registries and vulnerability databases (PyPI, npm, GitHub, OSV, Semgrep registry…) stay reachable for tool installs, but active tools may never target them.

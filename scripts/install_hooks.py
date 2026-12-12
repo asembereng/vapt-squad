@@ -19,7 +19,7 @@ from pathlib import Path
 
 HOOKS = Path(__file__).resolve().parent / "hooks"
 MARK = "vapt-squad"
-PRE_MATCHER = "Bash|WebFetch|Write|Edit|MultiEdit|NotebookEdit|mcp__.*navigate.*|mcp__.*open_url.*"
+PRE_MATCHER = "Bash|WebFetch|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mcp__.*navigate.*|mcp__.*open_url.*"
 POST_MATCHER = "Bash|WebFetch|WebSearch|Write|Edit|MultiEdit|NotebookEdit|mcp__.*"
 
 

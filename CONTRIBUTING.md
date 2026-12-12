@@ -12,8 +12,10 @@ Thanks for helping. Contributions of every size are welcome: a better recommenda
 git clone https://github.com/asembereng/vapt-squad && cd vapt-squad
 pip install python-docx openpyxl cvss jsonschema pyyaml bandit semgrep   # optional, widens test coverage
 python -m unittest discover -s tests -v
-node bin/vapt-squad.js install --project --dir /tmp/try                  # try the installer
+node cli/vapt-squad.js install --project --dir /tmp/try                  # try the installer
 ```
+Behaviour tests of the skill itself live in `evals/` (one folder per case, `claude plugin eval` format). They are real, billed model runs, so they are not part of CI: run them before a release with `claude plugin eval . --allow-tools Write,Edit,Bash --scaffold`, and add a case when you change how the skill should behave. `claude plugin validate .` checks the plugin manifest and hooks.
+
 Scripts use the Python standard library only (3.9+); optional packages must stay optional. The installer uses Node 18+ with no dependencies.
 
 ## What makes a good pull request

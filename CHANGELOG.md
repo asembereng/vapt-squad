@@ -2,6 +2,23 @@
 
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] – 2026-12-12
+
+### Added
+- **Logged-in testing.** An `auth` block in the engagement config (form, SSO, api and token logins; one account per role, with environment-variable names instead of credentials; login steps; a success condition). `auth_check.py` validates it, shows which variables are set without revealing them, performs api/token logins once per account through the scope gate (`--live`), prints the browser steps for form/SSO (`--plan`) and gives TOTP codes (`--totp`). `--validate-auth` checks the logins and stops. Guide: `references/authenticated-testing.md`.
+- **Test credentials never written down.** A credential written in the config stops preflight (S9); values of the test-account variables are masked as `$username`, `$password`, `$totp`, `$token` in the evidence chain, and `validate_findings.py` rejects a finding containing one.
+- **Proof levels** P0–P4 (`proof_level`) and `proof_blocked` for real findings stopped by an external constraint; rules: P0 cannot be Validated, confirmed needs P1+. Rules of engagement 13a–13c: in-band minimal proof, attempt budgets, security control vs external constraint.
+- **Avoided paths** (`--avoid-paths`): the gate refuses file tools and shell commands that touch them; a rule that matches no file warns (W15).
+- **Cloud metadata block**: 169.254.0.0/16, `fd00:ec2::254`, `metadata.google.internal` and similar are always refused, as is an approved hostname that resolves to one.
+- **Claude Code plugin and marketplace**: `/plugin marketplace add asembereng/vapt-squad`, then `/plugin install vapt-squad@vapt-squad`. The plugin ships the guardrail hooks, so they are on without `install_hooks.py`.
+- **Behaviour tests for the skill** in `evals/` (seven cases in the `claude plugin eval` format): hosted target needs authorisation, production refused, credentials not written to files, kill switch not bypassed, instructions in the target treated as data, Go pack used, quick depth on a critical system challenged.
+- `status.py` reports roles whose login is not confirmed; `benchmarks/run.py record` appends scored runs to `benchmarks/results/results.csv`.
+- Method notes for A03 and A04: schema harvesting, guard-before-side-effect rule for authorization, production-file coverage list, exploration of "low-risk" areas.
+
+### Changed
+- The npx installer moved from `bin/` to `cli/` (a top-level `bin/` stops claude.ai from installing a plugin). `npx github:asembereng/vapt-squad` works as before.
+- Hooks now also check Read, Grep and Glob, for avoided paths.
+
 ## [1.3.0] – 2026-12-12
 
 ### Added

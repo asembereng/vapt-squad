@@ -1,6 +1,6 @@
 {
   "name": "vapt-squad",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Independent multi-agent VAPT (vulnerability assessment & penetration testing) skill for Claude Code, Codex, Gemini CLI, OpenCode, Cursor and other Agent Skills tools: enforced guardrails, validator agents, CVSS 4.0 + mission impact, EN/FR reports, SARIF, CI gate.",
   "keywords": ["agent-skills", "skill", "claude-code", "codex", "gemini-cli", "opencode", "pentest", "penetration-testing", "vapt", "security-audit", "appsec", "owasp", "sarif", "multi-agent"],
   "homepage": "https://github.com/asembereng/vapt-squad#readme",
@@ -8,8 +8,8 @@
   "repository": { "type": "git", "url": "git+https://github.com/asembereng/vapt-squad.git" },
   "license": "MIT",
   "author": "Asembereng (https://github.com/asembereng)",
-  "bin": { "vapt-squad": "bin/vapt-squad.js" },
-  "files": ["SKILL.md", "README.md", "LICENSE", "CHANGELOG.md", "references/", "scripts/", "assets/", "schemas/", "bin/"],
+  "bin": { "vapt-squad": "cli/vapt-squad.js" },
+  "files": ["SKILL.md", "README.md", "LICENSE", "CHANGELOG.md", "references/", "scripts/", "assets/", "schemas/", "cli/"],
   "engines": { "node": ">=18" },
   "scripts": { "test": "python3 -m unittest discover -s tests" }
 }

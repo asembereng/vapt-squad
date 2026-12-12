@@ -30,6 +30,10 @@ Every agent in the squad receives this file word for word and follows it over an
 12. **No social engineering, phishing of real people, or physical testing** unless explicitly in scope with approval.
 13. **Prove, don't weaponise.** Demonstrate impact with the smallest safe proof (read one record, change one synthetic value). Do not build persistent backdoors, worms or anything that spreads.
 
+13a. **Proof stays in-band and minimal.** Prove through the target's own request and response. Do not stand up callback servers or other attacker infrastructure unless the lab plan provides one. If a flaw can only be proven out-of-band, record it at the proof level reached with `proof_blocked` and the code-level evidence.
+13b. **Know when to stop, and why.** Before calling something not exploitable, make at least three distinct attempts; when a defence appears, try several distinct bypasses (encoding, alternate parameter or route, second-order path) and record them. Then decide: a **security control** that holds is a negative result (reject the finding, and note the control under "tested and passed"); an **external constraint** (environment down, missing data, an account you cannot get) is `proof_blocked` on a real finding. Do not mix the two.
+13c. **Use test accounts only, and never write their credentials down.** Logins use the dedicated accounts in the `auth` block; credentials come from environment variables and appear in notes, evidence and findings only as `$username`, `$password`, `$totp`, `$token`. Data obtained *during* testing is evidence and follows rule 13.
+
 ## 5. Stop conditions
 
 Stop the affected work at once, preserve evidence, do not remediate, and escalate to A00 (and A00 to the client contact) if:

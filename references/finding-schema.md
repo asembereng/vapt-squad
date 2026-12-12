@@ -14,6 +14,8 @@ category: OWASP A01 Broken Access Control; API5 BFLA
 cwe: CWE-285
 nature: vulnerability    # vulnerability | exploitation
 confidence: confirmed    # confirmed | probable | suspected
+proof_level: P2          # P0..P4, see "Proof levels"
+proof_blocked: ""        # optional: the external constraint that stopped the proof (never a security control)
 cvss_vector: CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N
 cvss_score: 7.1
 impact: MI4              # MI0..MI4, defined in the profile
@@ -78,4 +80,16 @@ A JSON Schema of the exported finding is in `schemas/finding.schema.json`; `expo
 | `not-duplicate` | not a restatement of another finding at the same location and control |
 | `claims-match-evidence` | title, impact and severity claim no more than was observed |
 
+- **Proof levels.** Validated, Accepted-Risk and Fixed findings need a `proof_level` (except evidence of exploitation, which has its own forensic standard). P0 cannot be Validated; `confidence: confirmed` needs P1 or higher; P0 means `suspected`.
+
+| Level | Meaning | Typical evidence |
+|---|---|---|
+| P0 | Suspected: a scanner hit or pattern, not yet traced | tool output |
+| P1 | Statically confirmed: path from untrusted input to the flaw cited at `file:line`, no effective control on it | `location` with the entry point and the sink |
+| P2 | Behaviour observed on a local or lab target: a difference, an error, a bypassed check, without impact data | request and response, redacted |
+| P3 | Impact demonstrated with minimal data: one test record, a canary value, the tester's own data | the proof, and what was not touched |
+| P4 | Chain demonstrated: an end-to-end scenario from the profile | each step with its evidence |
+
+The level measures how well the finding is proven, not how severe it is: a P4 finding can be Low and a P1 finding Critical. Severity follows `severity.md`. `proof_blocked` records an external constraint (environment down, data or account unavailable, out-of-band channel not allowed) on a real finding; a security control that held is a negative result, not a blocked finding.
+- **Test credentials.** A finding containing the value of a test-account credential is rejected; write `$username`, `$password`, `$totp`, `$token`.
 - **Wording (warnings).** Hedged titles ("potential", "possible", "could"), impact-led titles ("full compromise", "leads to"), and hedging in a Validated finding's Summary or Impact.

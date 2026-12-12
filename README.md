@@ -39,6 +39,12 @@ npx github:asembereng/vapt-squad install --agent claude,codex --hooks   # + Clau
 npx github:asembereng/vapt-squad doctor             # check Python, packages and scanners
 ```
 
+**Claude Code plugin** (includes the guardrail hooks, so the scope gate and evidence chain are on without extra setup):
+```text
+/plugin install vapt-squad --marketplace asembereng/vapt-squad
+```
+On older Claude Code versions: `/plugin marketplace add asembereng/vapt-squad`, then `/plugin install vapt-squad@vapt-squad`. The hooks need `python3` on the PATH and do nothing outside an engagement folder.
+
 **Agent Skills CLI**:
 ```bash
 npx skills add asembereng/vapt-squad
@@ -93,6 +99,8 @@ flowchart LR
 - **9 sector profiles**: `gov-critical` (+ elections annex), `gov-finance`, `fintech`, `health`, `ngo-donor`, `enterprise`, `saas`, `web-commerce`, `generic`. Each defines worst outcomes, mission-impact levels, business invariants, adversaries, standards, a mandatory coverage checklist and attack scenarios.
 - **14 technology packs** with checklists and fix patterns: Go, Rust, Java/Kotlin (Spring, Quarkus, Micronaut), Python web (FastAPI, Flask), Django, Node/TypeScript, Laravel, WordPress/WooCommerce, .NET, Odoo, Flutter/Android, Microsoft 365/Entra/Azure, containers/Kubernetes/Terraform/CI pipelines, and web servers and hosts.
 - **A vulnerable sample app per pack** (123 planted issues) to measure what the squad finds on each stack, with each model and engine ([benchmarks/](benchmarks/README.md)).
+- **Logged-in testing** with one test account per role, login checks before the long run, TOTP codes, and credentials that never appear in files, evidence or reports ([guide](references/authenticated-testing.md)).
+- **Proof levels** from P0 (suspected) to P4 (chain demonstrated) on every validated finding.
 - **Checks against AI mistakes**: invented file and line references are rejected, the validator records a ten-point checklist per finding, and the CI gate never reports an incomplete assessment as a pass.
 
 ## Guardrails
@@ -156,7 +164,7 @@ Based on each project's public README or listing as of December 2026 (Shannon: a
 | Tamper-evident evidence chain | ✅ | – | – | – | – | – | ✅ |
 | White-box code review | ✅ | ✅ | ✅ | – | ◐ | ✅ CodeQL | – |
 | Exploits proven in a sandbox | ◐ minimal safe proof | ✅ | ✅ | ✅ | ◐ | – | ✅ |
-| Automated logins (browser, 2FA) | – (roadmap) | ✅ | ✅ | – | – | – | – |
+| Automated logins (browser, 2FA) | ◐ checked logins, TOTP, per-role accounts; browser via the agent's tool | ✅ | ✅ | – | – | – | – |
 | Sector profiles + mission impact | ✅ | – | – | – | – | – | – |
 | "Vulnerability vs exploitation" + production-as-evidence | ✅ | – | – | – | – | – | ◐ |
 | No-silent-gaps coverage matrix | ✅ | – | – | – | – | – | – |
@@ -197,7 +205,9 @@ scripts/                 preflight, workspace, guardrails (guard.py, hooks/), sc
                          fix review, benchmark, redaction, multi-session launcher, installers
 schemas/                 JSON Schemas for findings and engagements
 assets/                  report templates (EN/FR), brands, CWE crosswalk, CI template, benchmark key
-bin/vapt-squad.js        npx installer
+cli/vapt-squad.js        npx installer
+.claude-plugin/, hooks/  Claude Code plugin manifest, marketplace entry and guardrail hooks
+evals/                   behaviour tests for the skill (claude plugin eval format)
 benchmarks/              vulnerable sample app per pack + planted-issue lists (repository only, not installed)
 tests/                   automated tests
 ```
@@ -215,7 +225,6 @@ CI runs the tests on Python 3.9, 3.11 and 3.12, with and without the optional pa
 - Ready-made scanner toolbox (container image) with browser automation for authenticated testing and exploit proof.
 - Published benchmark results on OWASP Juice Shop, crAPI and seeded business-logic apps.
 - Published benchmark results on the bundled sample apps and on a real open-source application, scored against its later security fixes.
-- Authenticated testing helpers (login flow, TOTP, validate-auth) and proof levels for exploitation evidence.
 - More stack packs (Ruby on Rails, Kotlin/Swift native mobile, AWS/GCP, data stores, GraphQL, LLM applications, SAP), more report languages.
 
 ## Responsible use

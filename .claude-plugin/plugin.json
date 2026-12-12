@@ -1,0 +1,27 @@
+{
+  "name": "vapt-squad",
+  "displayName": "vapt-squad",
+  "version": "1.4.0",
+  "description": "Independent multi-agent VAPT (vulnerability assessment and penetration testing) of a codebase or an approved test environment: lead agent, specialist agents and an independent validator; enforced scope guardrails; CVSS 4.0 plus mission impact; reports with stack-specific fixes in English and French; SARIF and a CI gate.",
+  "author": {
+    "name": "Asembereng",
+    "url": "https://github.com/asembereng"
+  },
+  "homepage": "https://github.com/asembereng/vapt-squad#readme",
+  "repository": "https://github.com/asembereng/vapt-squad",
+  "license": "MIT",
+  "keywords": [
+    "security",
+    "pentest",
+    "vapt",
+    "appsec",
+    "owasp",
+    "code-review",
+    "sarif",
+    "multi-agent",
+    "guardrails"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://github.com/asembereng/vapt-squad#readme",
+  "supportUrl": "https://github.com/asembereng/vapt-squad/issues"
+}

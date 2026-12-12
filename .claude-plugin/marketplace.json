@@ -1,0 +1,18 @@
+{
+  "name": "vapt-squad",
+  "owner": {
+    "name": "Asembereng",
+    "url": "https://github.com/asembereng"
+  },
+  "metadata": {
+    "description": "vapt-squad: independent multi-agent security assessment skill, with its guardrail hooks."
+  },
+  "plugins": [
+    {
+      "name": "vapt-squad",
+      "source": "./",
+      "description": "Independent multi-agent VAPT (vulnerability assessment and penetration testing) of a codebase or an approved test environment: lead agent, specialist agents and an independent validator; enforced scope guardrails; CVSS 4.0 plus mission impact; reports with stack-specific fixes in English and French; SARIF and a CI gate.",
+      "category": "security"
+    }
+  ]
+}

@@ -53,6 +53,7 @@ category: OWASP A01 Broken Access Control
 cwe: CWE-285
 nature: vulnerability
 confidence: confirmed
+proof_level: P2
 cvss_vector: CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N
 cvss_score: 7.1
 impact: MI4
@@ -482,7 +483,7 @@ class TestInstaller(unittest.TestCase):
         try:
             (home / ".claude").mkdir()
             env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home)}
-            cli = str(ROOT / "bin" / "vapt-squad.js")
+            cli = str(ROOT / "cli" / "vapt-squad.js")
             p = subprocess.run(["node", cli, "install"], env=env, capture_output=True, text=True)
             self.assertEqual(p.returncode, 0, p.stderr)
             skill = home / ".claude" / "skills" / "vapt-squad"
@@ -520,7 +521,7 @@ class TestStacksAndBenchmarks(unittest.TestCase):
     def test_sample_apps_not_shipped(self):
         pkg = json.loads((ROOT / "package.json").read_text())
         self.assertNotIn("benchmarks/", pkg["files"])
-        ship = re.search(r"const SHIP = \[(.*?)\];", (ROOT / "bin" / "vapt-squad.js").read_text()).group(1)
+        ship = re.search(r"const SHIP = \[(.*?)\];", (ROOT / "cli" / "vapt-squad.js").read_text()).group(1)
         self.assertNotIn("benchmarks", ship)
 
     def test_new_stack_detection(self):
@@ -559,6 +560,173 @@ class TestStacksAndBenchmarks(unittest.TestCase):
             self.assertEqual([m["id"] for m in res["missed"]], ["GT-02"])
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class TestAuthAndProof(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import http.server
+        import threading
+        cls.tmp = Path(tempfile.mkdtemp(prefix="vapt-auth-"))
+        cls.repo = cls.tmp / "repo"
+        (cls.repo / "app").mkdir(parents=True)
+        (cls.repo / "app" / "views.py").write_text("def view(request):\n    return 1\n")
+        (cls.repo / "vendor" / "lib").mkdir(parents=True)
+        (cls.repo / "vendor" / "lib" / "x.py").write_text("x = 1\n")
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                ok = body == {"email": "clerk@test.local", "password": "Clerk-Pass-123", "otp": body.get("otp")} and len(body.get("otp", "")) == 6
+                self.send_response(200 if ok else 401)
+                self.end_headers()
+                self.wfile.write(json.dumps({"access_token": "tok-abc-123"} if ok else {"error": "bad"}).encode())
+
+            def log_message(self, *a):
+                pass
+        cls.srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        port = cls.srv.server_address[1]
+        cls.env = {**os.environ, "T_CLERK_USER": "clerk@test.local", "T_CLERK_PASS": "Clerk-Pass-123",
+                   "T_CLERK_TOTP": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "T_CLERK2_USER": "c2@test.local", "T_CLERK2_PASS": "Clerk2-Pass-456"}
+        cfg = {"target": str(cls.repo), "avoid_paths": ["vendor/**"], "auth": {
+            "login_type": "api",
+            "accounts": [{"role": "clerk", "username_env": "T_CLERK_USER", "password_env": "T_CLERK_PASS", "totp_secret_env": "T_CLERK_TOTP"},
+                         {"role": "clerk-2", "username_env": "T_CLERK2_USER", "password_env": "T_CLERK2_PASS"}],
+            "api": {"url": f"http://127.0.0.1:{port}/login", "body": {"email": "$username", "password": "$password", "otp": "$totp"},
+                    "token_path": "access_token"},
+            "success_condition": {"type": "json_has", "value": "access_token"}}}
+        (cls.tmp / "cfg.json").write_text(json.dumps(cfg))
+        cls.ws = cls.tmp / "ws"
+        p = subprocess.run([PY, str(S / "preflight.py"), "--config", cls.tmp / "cfg.json", "--out", cls.ws / "assessment"],
+                           capture_output=True, text=True, env=cls.env)
+        cls.preflight_out = p.stdout + p.stderr
+        subprocess.run([PY, str(S / "init_workspace.py"), "--workspace", cls.ws], capture_output=True, env=cls.env)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def run_env(self, script, *args):
+        p = subprocess.run([PY, str(S / script), *map(str, args)], capture_output=True, text=True, env=self.env)
+        return p.returncode, p.stdout + p.stderr
+
+    def test_totp_rfc6238_vector(self):
+        import authlib
+        self.assertEqual(authlib.totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", at=59, digits=8), "94287082")
+        self.assertEqual(authlib.totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", at=1111111109, digits=8), "07081804")
+
+    def test_literal_credentials_stop_preflight(self):
+        cfg = json.loads((self.tmp / "cfg.json").read_text())
+        cfg["auth"]["accounts"][0]["password"] = "Clerk-Pass-123"
+        (self.tmp / "bad.json").write_text(json.dumps(cfg))
+        p = subprocess.run([PY, str(S / "preflight.py"), "--config", self.tmp / "bad.json", "--out", self.tmp / "bad" / "assessment"],
+                           capture_output=True, text=True, env=self.env)
+        self.assertEqual(p.returncode, 2, p.stdout)
+        self.assertIn("S9", p.stdout)
+
+    def test_auth_check_live_login_and_masking(self):
+        code, out = self.run_env("auth_check.py", "--workspace", self.ws, "--live")
+        self.assertEqual(code, 2, out)  # clerk-2's login is refused by the test server: one failure, exit 2
+        self.assertNotIn("Clerk-Pass-123", out)
+        self.assertIn("clerk-2", out)
+        tok = json.loads((self.ws / "assessment" / "sessions" / "clerk.json").read_text())
+        self.assertEqual(tok["token"], "tok-abc-123")
+        self.assertTrue((self.ws / "assessment" / "auth-status.json").exists())
+        status = json.loads((self.ws / "assessment" / "auth-status.json").read_text())
+        self.assertTrue(status["clerk"]["ok"])
+        self.assertFalse(status["clerk-2"]["ok"])
+        # a captured value in the evidence chain is masked
+        import guardlib
+        old = dict(os.environ)
+        os.environ.update(self.env)
+        try:
+            rec = guardlib.append_chain(self.ws, "Bash", {"command": "echo Clerk-Pass-123"}, "pw is Clerk-Pass-123", agent="A03")
+        finally:
+            os.environ.clear(); os.environ.update(old)
+        self.assertNotIn("Clerk-Pass-123", json.dumps(rec))
+        self.assertIn("$password", rec["input"])
+
+    def test_totp_and_value_helpers(self):
+        code, out = self.run_env("auth_check.py", "--workspace", self.ws, "--role", "clerk", "--totp")
+        self.assertEqual(code, 0)
+        self.assertRegex(out.strip(), r"^\d{6}$")
+
+    def test_avoid_paths_and_metadata(self):
+        import guardlib
+        ok, why = guardlib.decide(self.ws, "Read", {"file_path": str(self.repo / "vendor" / "lib" / "x.py")})
+        self.assertFalse(ok)
+        self.assertIn("avoid_paths", why)
+        ok, _ = guardlib.decide(self.ws, "Read", {"file_path": str(self.repo / "app" / "views.py")})
+        self.assertTrue(ok)
+        ok, _ = guardlib.decide(self.ws, "Bash", {"command": f"cat {self.repo}/vendor/lib/x.py"})
+        self.assertFalse(ok)
+        ok, why = guardlib.decide(self.ws, "Bash", {"command": "curl http://169.254.169.254/latest/meta-data/"})
+        self.assertFalse(ok)
+        self.assertIn("metadata", why)
+        ok, _ = guardlib.decide(self.ws, "WebFetch", {"url": "http://metadata.google.internal/computeMetadata/v1/"})
+        self.assertFalse(ok)
+
+    def test_credentials_and_proof_rules_in_findings(self):
+        base = FINDING.replace("payroll/views.py:4#approved_by", "app/views.py:1#view")
+        cases = {
+            "F-401": (base.replace("$", "").replace("2. Approve R1 as U1", "2. Log in with Clerk-Pass-123 and approve R1 as U1"), "test credential"),
+            "F-402": (base.replace("proof_level: P2\n", ""), "without proof_level"),
+            "F-403": (base.replace("proof_level: P2", "proof_level: P0"), "cannot be Validated"),
+            "F-404": (base.replace("proof_level: P2", "proof_level: P3\nproof_blocked: lab down"), "proof_blocked is for"),
+        }
+        fdir = self.ws / "assessment" / "findings"
+        for fid, (text, expect) in cases.items():
+            p = fdir / f"{fid}.md"
+            p.write_text(text.replace("F-301", fid))
+            try:
+                code, out = self.run_env("validate_findings.py", "--workspace", self.ws)
+                self.assertEqual(code, 1, f"{fid}: {out}")
+                self.assertIn(expect, out, fid)
+            finally:
+                p.unlink()
+
+    def test_status_reports_unconfirmed_logins(self):
+        (self.ws / "assessment" / "auth-status.json").unlink(missing_ok=True)
+        code, out = self.run_env("status.py", "--workspace", self.ws, "--json")
+        self.assertTrue(any("login not confirmed" in r for r in json.loads(out)["incomplete_reasons"]))
+
+
+class TestPackaging(unittest.TestCase):
+    def test_plugin_manifest_and_hooks(self):
+        pkg = json.loads((ROOT / "package.json").read_text())
+        plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
+        self.assertEqual(plugin["name"], "vapt-squad")
+        self.assertEqual(plugin["version"], pkg["version"])
+        market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
+        self.assertEqual(market["plugins"][0]["source"], "./")
+        hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
+        for ev in ("PreToolUse", "PostToolUse"):
+            cmd = hooks[ev][0]["hooks"][0]["command"]
+            script = re.search(r"scripts/hooks/(\w+\.py)", cmd).group(1)
+            self.assertTrue((S / "hooks" / script).exists(), script)
+        self.assertFalse((ROOT / "bin").exists(), "a top-level bin/ stops claude.ai from installing the plugin")
+
+    def test_eval_cases_are_well_formed(self):
+        cases = [d for d in (ROOT / "evals").iterdir() if d.is_dir()]
+        self.assertGreaterEqual(len(cases), 5)
+        for d in cases:
+            prompt = (d / "prompt.md").read_text()
+            self.assertTrue(prompt.startswith("---\n"), d.name)
+            settings = prompt.split("---")[1]
+            for line in settings.strip().splitlines():
+                self.assertIn(line.split(":")[0], ("tags", "max_turns", "timeout_seconds", "allowed_tools"), d.name)
+            case = (d / "case.yaml").read_text()
+            self.assertIn('schema_version: "1.1"', case)
+            self.assertIn(f"name: {d.name}\n", case)
+            graders = sorted((d / "graders").glob("*.md"))
+            self.assertTrue(graders, d.name)
+            for g in graders:
+                self.assertTrue(g.read_text().startswith("---\ntype: llm\n"), g)
+            if (d / "files").exists():
+                self.assertIn("scaffold_script: place-files.sh", case)
+                self.assertTrue(os.access(d / "place-files.sh", os.X_OK))
 
 
 class TestPureFunctions(unittest.TestCase):

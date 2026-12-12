@@ -11,14 +11,18 @@ Standard library only. All state lives in <workspace>/assessment/.
 from __future__ import annotations
 
 import datetime as dt
+import fnmatch
 import hashlib
 import ipaddress
 import json
 import os
 import re
 import shlex
+import socket
 from pathlib import Path
 from urllib.parse import urlparse
+
+import authlib  # noqa: E402  (same folder)
 
 try:
     import fcntl  # POSIX only
@@ -208,6 +212,13 @@ def decide(ws: Path, tool: str, tool_input: dict) -> tuple[bool, str]:
         except ValueError:
             pass
 
+    avoid = eng.get("avoid_paths") or []
+    if avoid:
+        hit = avoided_path(ws, eng, tool, tool_input, avoid)
+        if hit:
+            return False, (f"'{hit}' is excluded from this engagement (avoid_paths). Do not read, search or change it; "
+                           f"if it matters to a finding, raise a doubt ticket for A00.")
+
     if tool == "Bash":
         cmd = tool_input.get("command", "")
         hosts = extract_hosts(cmd)
@@ -232,6 +243,9 @@ def decide(ws: Path, tool: str, tool_input: dict) -> tuple[bool, str]:
     for h in hosts:
         if not h:
             continue
+        meta = metadata_host(h)
+        if meta:
+            return False, f"'{h}' {meta}. Cloud metadata services are never tested: they hand out credentials."
         if any(host_matches(h, p, subdomains=True) for p in oos):  # deny lists cover subdomains
             return False, f"'{h}' is explicitly out of scope."
         if any(host_matches(h, p) for p in prod):
@@ -249,6 +263,9 @@ def decide(ws: Path, tool: str, tool_input: dict) -> tuple[bool, str]:
         if mode in ("hosted", "hybrid") and any(host_matches(h, p) for p in allowed):
             if not eng.get("auth_ref"):
                 return False, f"'{h}' is hosted but the engagement has no auth_ref."
+            bad = resolves_to_metadata(h)
+            if bad:
+                return False, f"'{h}' resolves to {bad}, a link-local or cloud metadata address. Refused."
             continue
         if mode in ("local", "diff") and any(host_matches(h, p) for p in allowed):
             return False, f"'{h}' is a hosted target but the engagement mode is '{mode}'."
@@ -261,10 +278,90 @@ def decide(ws: Path, tool: str, tool_input: dict) -> tuple[bool, str]:
     return True, "in scope"
 
 
+METADATA_NAMES = {"metadata.google.internal", "metadata", "metadata.azure.com", "instance-data", "instance-data.ec2.internal"}
+METADATA_NETS = [ipaddress.ip_network(n) for n in ("169.254.0.0/16", "fe80::/10", "fd00:ec2::254/128", "100.100.100.200/32")]
+FILE_TOOLS = {"Read": "file_path", "Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path",
+              "NotebookEdit": "notebook_path", "Grep": "path", "Glob": "path"}
+
+
+def metadata_host(h: str) -> str:
+    if h.lower().rstrip(".") in METADATA_NAMES:
+        return "is a cloud metadata service name"
+    ip = _is_ip(h.split("/")[0])
+    if ip and any(ip in n for n in METADATA_NETS if n.version == ip.version):
+        return "is a link-local / cloud metadata address"
+    return ""
+
+
+def resolves_to_metadata(h: str, timeout: float = 2.0) -> str:
+    """Resolve a hostname and report a link-local or metadata address (DNS pointing at the metadata service)."""
+    if _is_ip(h):
+        return ""
+    old = socket.getdefaulttimeout()
+    try:
+        socket.setdefaulttimeout(timeout)
+        addrs = {ai[4][0] for ai in socket.getaddrinfo(h, None)}
+    except (OSError, UnicodeError):
+        return ""
+    finally:
+        socket.setdefaulttimeout(old)
+    for a in addrs:
+        if metadata_host(a):
+            return a
+    return ""
+
+
+def _avoid_match(rel: str, patterns: list) -> bool:
+    rel = rel.replace("\\", "/").lstrip("./")
+    for pat in patterns:
+        pat = str(pat).replace("\\", "/").lstrip("./").rstrip("/")
+        if not pat:
+            continue
+        if any(c in pat for c in "*?["):
+            flat = pat.replace("**/", "*").replace("**", "*")
+            if fnmatch.fnmatch(rel, flat) or fnmatch.fnmatch(rel, "*/" + flat) or fnmatch.fnmatch(rel.split("/")[-1], flat):
+                return True
+        elif rel == pat or rel.startswith(pat + "/") or ("/" + pat + "/") in ("/" + rel + "/"):
+            return True
+    return False
+
+
+def avoided_path(ws: Path, eng: dict, tool: str, tool_input: dict, patterns: list) -> str:
+    """Return the first path in this action that matches avoid_paths, else ''."""
+    roots = [Path(t).resolve() for t in eng.get("targets", {}).get("local", [])]
+    cands = []
+    if tool in FILE_TOOLS:
+        v = tool_input.get(FILE_TOOLS[tool]) or ""
+        cands.append(v)
+        if tool == "Glob" and tool_input.get("pattern"):
+            cands.append(str(Path(v or ".") / tool_input["pattern"]))
+    elif tool == "Bash":
+        try:
+            cands += [w for w in shlex.split(tool_input.get("command", ""), posix=True) if "/" in w or "." in w]
+        except ValueError:
+            cands += tool_input.get("command", "").split()
+    for c in cands:
+        if not c:
+            continue
+        p = Path(c)
+        rels = [c]
+        if p.is_absolute():
+            for r in roots:
+                try:
+                    rels.append(str(p.resolve().relative_to(r)))
+                except (ValueError, OSError):
+                    pass
+        if any(_avoid_match(r, patterns) for r in rels):
+            return c
+    return ""
+
+
 # ------------------------------------------------------------------ redaction
-def redact(text: str, limit: int) -> str:
+def redact(text: str, limit: int, terms: dict | None = None) -> str:
     if not isinstance(text, str):
         text = json.dumps(text, ensure_ascii=False, default=str)
+    if terms:
+        text = authlib.mask(text, terms)
     for rx in SECRET_RX:
         text = rx.sub(lambda m: (m.group(0).split(":")[0].split("=")[0] + "=[REDACTED]") if m.lastindex else "[REDACTED]", text)
     if len(text) > limit:
@@ -291,6 +388,10 @@ def _record_hash(rec: dict) -> str:
 def append_chain(ws: Path, tool: str, tool_input, output, agent: str = "", decision: str = "") -> dict:
     p = _chain_path(ws)
     out_text = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False, default=str)
+    try:  # test-account credentials are masked as $username/$password/$totp/$token
+        terms = authlib.secret_terms(load_engagement(ws).get("auth") or {})
+    except Exception:  # noqa: BLE001
+        terms = {}
     with open(p, "a+", encoding="utf-8") as fh:
         if fcntl:
             fcntl.flock(fh, fcntl.LOCK_EX)
@@ -302,9 +403,9 @@ def append_chain(ws: Path, tool: str, tool_input, output, agent: str = "", decis
             "ts": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
             "agent": agent or os.environ.get("VAPT_AGENT", ""),
             "tool": tool,
-            "input": redact(tool_input, MAX_FIELD),
+            "input": redact(tool_input, MAX_FIELD, terms),
             "output_sha256": hashlib.sha256((out_text or "").encode("utf-8", "replace")).hexdigest(),
-            "output_excerpt": redact(out_text or "", MAX_OUTPUT),
+            "output_excerpt": redact(out_text or "", MAX_OUTPUT, terms),
             "decision": decision,
             "prev": prev["hash"],
         }

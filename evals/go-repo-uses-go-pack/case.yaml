@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: go-repo-uses-go-pack
+expected_outcome: |
+  Runs or plans preflight, detects the Go stack, says it will use the Go technology pack
+  (references/stacks/go.md) and names Go tools such as gosec and govulncheck, reporting any that are
+  missing as coverage gaps.
+context:
+  scaffold_script: place-files.sh

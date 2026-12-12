@@ -35,7 +35,7 @@ def skill_version() -> str:
 def to_record(f: dict) -> dict:
     m = dict(f["meta"])
     m["cvss_score"] = score_float(m.get("cvss_score"))
-    for k in ("validators", "standards", "attack", "location"):
+    for k in ("validators", "standards", "attack", "location", "checks"):
         if k in m and not isinstance(m[k], list):
             m[k] = [m[k]] if m[k] else []
     s = f["sections"]
@@ -96,6 +96,7 @@ def to_sarif(records: list[dict], eng: dict, root: str) -> dict:
             "message": {"text": f"[{r.get('priority')}/{r.get('impact')}] {r['title']}"},
             "locations": locs,
             "properties": {"status": r.get("status"), "nature": r.get("nature"), "owner": r.get("owner"),
+                           "proof_level": r.get("proof_level"),
                            "window": r.get("window"), "cvss_vector": r.get("cvss_vector")},
         })
     return {

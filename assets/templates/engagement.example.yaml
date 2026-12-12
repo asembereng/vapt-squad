@@ -16,3 +16,37 @@ validation: two-key
 lang: [en, fr]
 brand: neutral
 format: [md, docx, xlsx]
+
+# Code no agent may read, search or change (enforced by the gate).
+avoid_paths: []          # e.g. [vendor/**, data/other-client/**]
+
+# Logged-in testing (optional). Credentials are NEVER written here: name environment variables
+# and set them in the shell that runs the agent. Use dedicated test accounts, never real users.
+# Check before the long run: python scripts/auth_check.py --workspace <ws> [--live]
+auth:
+  login_type: form       # form | sso | api | token | none
+  login_url: http://localhost:8000/login
+  accounts:              # two accounts per role you test horizontally, plus a lower and a higher role
+    - role: clerk
+      username_env: VAPT_CLERK_USER
+      password_env: VAPT_CLERK_PASS
+    - role: clerk-2
+      username_env: VAPT_CLERK2_USER
+      password_env: VAPT_CLERK2_PASS
+    - role: approver
+      username_env: VAPT_APPROVER_USER
+      password_env: VAPT_APPROVER_PASS
+      totp_secret_env: VAPT_APPROVER_TOTP   # base32 secret of the test account's authenticator
+  login_flow:            # what a person does, with exact labels; placeholders only
+    - "Type $username into the Email field"
+    - "Type $password into the Password field"
+    - "Click Sign in"
+    - "If asked for a code, type $totp into the Verification code field"
+  success_condition:     # url_contains | url_equals | element_present | status_code | json_has
+    type: url_contains
+    value: /dashboard
+  # login_type api:
+  # api: {method: POST, url: http://localhost:8000/api/auth/login,
+  #       body: {email: "$username", password: "$password", otp: "$totp"}, token_path: access_token}
+  # success_condition: {type: json_has, value: access_token}
+  # login_type token: token_env per account, token_check_url, token_header: "Bearer $token"

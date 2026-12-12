@@ -217,6 +217,29 @@
     },
     "crosswalk": {
       "type": "object"
+    },
+    "proof_level": {
+      "type": "string",
+      "enum": [
+        "P0",
+        "P1",
+        "P2",
+        "P3",
+        "P4"
+      ],
+      "description": "How far the finding was proven (see references/finding-schema.md)"
+    },
+    "proof_blocked": {
+      "type": "string",
+      "description": "External constraint that stopped the proof (not a security control)"
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z-]+=(PASS|FAIL|UNKNOWN|N/A)$"
+      },
+      "description": "Validator checklist, rule=OUTCOME"
     }
   },
   "additionalProperties": true
