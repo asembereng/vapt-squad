@@ -136,10 +136,17 @@ function doctor() {
       r.status === 0 ? ok(`python: ${mod}`) : warn(`python: ${mod} missing (${why}) → pip install ${mod === 'docx' ? 'python-docx' : mod === 'yaml' ? 'pyyaml' : mod}`);
     }
   }
-  const tools = ['git', 'semgrep', 'codeql', 'bandit', 'gitleaks', 'trivy', 'osv-scanner', 'pip-audit', 'checkov', 'hadolint', 'docker'];
-  for (const tname of tools) {
-    const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [tname], { encoding: 'utf8' });
-    r.status === 0 ? ok(`tool: ${tname}`) : warn(`tool: ${tname} not found (its checks become coverage gaps)`);
+  const core = ['git', 'semgrep', 'codeql', 'gitleaks', 'trivy', 'osv-scanner'];
+  const byStack = {
+    python: ['bandit', 'pip-audit'], node: ['npm'], php: ['composer', 'phpcs'], go: ['gosec', 'govulncheck'],
+    rust: ['cargo-audit', 'cargo-deny'], java: ['dependency-check'], 'containers-iac': ['checkov', 'hadolint', 'docker'],
+    dotnet: ['dotnet'], mobile: ['jadx', 'apktool'],
+  };
+  const has = (t) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [t], { encoding: 'utf8' }).status === 0;
+  for (const tname of core) has(tname) ? ok(`tool: ${tname}`) : warn(`tool: ${tname} not found (its checks become coverage gaps)`);
+  for (const [stack, list] of Object.entries(byStack)) {
+    const missing = list.filter((t) => !has(t));
+    missing.length ? console.log(`  · ${stack}: missing ${missing.join(', ')} (only needed if you assess ${stack} code)`) : ok(`${stack} tools: ${list.join(', ')}`);
   }
   for (const [k, ag] of Object.entries(AGENTS)) {
     if (ag.user && fs.existsSync(path.join(ag.user, NAME, 'SKILL.md'))) ok(`installed for ${ag.name}: ${path.join(ag.user, NAME)}`);

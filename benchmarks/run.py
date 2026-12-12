@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Benchmark vapt-squad against its deliberately vulnerable sample apps, one per technology pack.
+
+  python benchmarks/run.py list                          # packs, planted issues per app
+  python benchmarks/run.py check                         # integrity check (used by the test suite)
+  python benchmarks/run.py prepare go [--dest DIR]       # copy the go app to a fresh folder outside the repo
+  python benchmarks/run.py score go --workspace DIR      # score an engagement on that copy
+
+The sample apps live in benchmarks/fixtures/<pack>/ and the planted issues in benchmarks/truth/<pack>.csv.
+Neither is shipped in the installed skill. Always assess a prepared copy, never the fixture inside this
+repository: the agents must not be able to read the truth list.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+FIX = HERE / "fixtures"
+TRUTH = HERE / "truth"
+sys.path.insert(0, str(ROOT / "scripts"))
+
+
+def packs() -> list[str]:
+    return sorted(p.stem for p in TRUTH.glob("*.csv"))
+
+
+def truth_rows(pack: str) -> list[dict]:
+    with open(TRUTH / f"{pack}.csv", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+def check() -> list[str]:
+    from _common import STACKS
+    from preflight import detect_stacks
+    crosswalk = json.loads((ROOT / "assets" / "data" / "cwe-crosswalk.json").read_text(encoding="utf-8"))["cwe"]
+    problems = []
+    for stack in STACKS:
+        if not (TRUTH / f"{stack}.csv").exists() or not (FIX / stack).is_dir():
+            problems.append(f"{stack}: no sample app or truth list")
+    for pack in packs():
+        rows = truth_rows(pack)
+        files = [str(p.relative_to(FIX / pack)) for p in (FIX / pack).rglob("*") if p.is_file()]
+        if len(rows) < 5:
+            problems.append(f"{pack}: fewer than 5 planted issues")
+        if {r["id"] for r in rows} != {f"GT-{i:02d}" for i in range(1, len(rows) + 1)}:
+            problems.append(f"{pack}: ids must be GT-01..GT-{len(rows):02d}")
+        for r in rows:
+            if r["cwe"] not in crosswalk:
+                problems.append(f"{pack} {r['id']}: {r['cwe']} missing from the CWE crosswalk")
+            if not any(r["location_hint"] in f for f in files):
+                problems.append(f"{pack} {r['id']}: location hint '{r['location_hint']}' matches no file")
+            if r["severity"].lower() not in ("low", "medium", "high", "critical"):
+                problems.append(f"{pack} {r['id']}: severity '{r['severity']}'")
+        detected, _ = detect_stacks([FIX / pack])
+        if pack not in detected:
+            problems.append(f"{pack}: preflight does not detect the pack in its own sample app (got {detected})")
+    return problems
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list")
+    sub.add_parser("check")
+    p = sub.add_parser("prepare")
+    p.add_argument("pack")
+    p.add_argument("--dest")
+    s = sub.add_parser("score")
+    s.add_argument("pack")
+    s.add_argument("--workspace", required=True)
+    a = ap.parse_args()
+
+    if a.cmd == "list":
+        total = 0
+        for pack in packs():
+            n = len(truth_rows(pack))
+            total += n
+            print(f"{pack:16} {n:3} planted issues")
+        print(f"{'total':16} {total:3}")
+        return 0
+    if a.cmd == "check":
+        problems = check()
+        for pr in problems:
+            print(f"PROBLEM {pr}")
+        print("OK" if not problems else f"{len(problems)} problem(s)")
+        return 1 if problems else 0
+    if a.pack not in packs():
+        raise SystemExit(f"unknown pack '{a.pack}'; choose from: {', '.join(packs())}")
+    if a.cmd == "prepare":
+        dest = Path(a.dest).expanduser().resolve() if a.dest else Path(tempfile.mkdtemp(prefix=f"vapt-bench-{a.pack}-"))
+        if ROOT in dest.parents or dest == ROOT:
+            raise SystemExit("prepare the copy outside this repository, so agents cannot reach the truth list")
+        target = dest / a.pack
+        if target.exists():
+            raise SystemExit(f"{target} already exists")
+        shutil.copytree(FIX / a.pack, target)
+        if shutil.which("git"):
+            for cmd in (["git", "init", "-q"], ["git", "add", "-A"],
+                        ["git", "-c", "user.name=bench", "-c", "user.email=bench@example.invalid", "commit", "-qm", "sample app"]):
+                subprocess.run(cmd, cwd=target, check=False, capture_output=True)
+        print(f"Sample app copied to {target}\n\nNext:\n"
+              f"  python {ROOT / 'scripts' / 'preflight.py'} --target {target} --out {dest / 'ws' / 'assessment'} "
+              f"--depth standard --profile generic\n"
+              f"  ... run the squad on that workspace as usual ...\n"
+              f"  python {HERE / 'run.py'} score {a.pack} --workspace {dest / 'ws'}")
+        return 0
+    return subprocess.call([sys.executable, str(ROOT / "scripts" / "benchmark_score.py"),
+                            "--workspace", a.workspace, "--truth", str(TRUTH / f"{a.pack}.csv")])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

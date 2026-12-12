@@ -1,0 +1,8 @@
+# vapt-squad benchmark fixture: deliberately insecure training code. Never deploy or reuse it.
+fastapi
+uvicorn
+sqlalchemy
+pyyaml
+jinja2
+requests
+python-jose

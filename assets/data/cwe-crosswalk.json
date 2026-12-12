@@ -331,6 +331,21 @@
    "attack": [
     "T1185 Browser Session Hijacking"
    ]
+  },
+  "memory": {
+   "owasp2021": "A04 Insecure Design (memory safety)",
+   "asvs": "V5 Validation, Sanitization and Encoding (V5.4 Memory, String, and Unmanaged Code)",
+   "iso27001_2022": [
+    "A.8.28 Secure coding",
+    "A.8.25 Secure development life cycle"
+   ],
+   "pci_dss_4": [
+    "6.2.4"
+   ],
+   "attack": [
+    "T1190 Exploit Public-Facing Application",
+    "T1203 Exploitation for Client Execution"
+   ]
   }
  },
  "cwe": {
@@ -685,6 +700,70 @@
   "CWE-601": {
    "name": "Open redirect",
    "family": "redirect"
+  },
+  "CWE-119": {
+   "name": "Improper restriction of operations within memory buffer bounds",
+   "family": "memory"
+  },
+  "CWE-125": {
+   "name": "Out-of-bounds read",
+   "family": "memory"
+  },
+  "CWE-787": {
+   "name": "Out-of-bounds write",
+   "family": "memory"
+  },
+  "CWE-416": {
+   "name": "Use after free",
+   "family": "memory"
+  },
+  "CWE-248": {
+   "name": "Uncaught exception (panic)",
+   "family": "dos"
+  },
+  "CWE-1333": {
+   "name": "Inefficient regular expression complexity (ReDoS)",
+   "family": "dos"
+  },
+  "CWE-250": {
+   "name": "Execution with unnecessary privileges",
+   "family": "misconfig"
+  },
+  "CWE-732": {
+   "name": "Incorrect permission assignment for critical resource",
+   "family": "access"
+  },
+  "CWE-266": {
+   "name": "Incorrect privilege assignment",
+   "family": "access"
+  },
+  "CWE-1321": {
+   "name": "Prototype pollution",
+   "family": "injection"
+  },
+  "CWE-470": {
+   "name": "Unsafe reflection",
+   "family": "injection"
+  },
+  "CWE-681": {
+   "name": "Incorrect conversion between numeric types",
+   "family": "logic"
+  },
+  "CWE-208": {
+   "name": "Observable timing discrepancy",
+   "family": "crypto"
+  },
+  "CWE-552": {
+   "name": "Files or directories accessible to external parties",
+   "family": "exposure"
+  },
+  "CWE-1357": {
+   "name": "Reliance on insufficiently trustworthy component",
+   "family": "components"
+  },
+  "CWE-215": {
+   "name": "Insertion of sensitive information into debugging code",
+   "family": "exposure"
   }
  }
 }

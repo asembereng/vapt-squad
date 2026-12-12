@@ -1,0 +1,48 @@
+# Benchmarks: sample apps with planted vulnerabilities
+
+Every technology pack has a small, deliberately insecure sample app here, with the list of vulnerabilities planted in it. They let you measure what vapt-squad finds, per stack, per model and per engine, instead of trusting a feeling.
+
+> **These apps are insecure on purpose.** They are training material. Never deploy them, never reuse their code, and run assessments against them on your own machine only. They are not included in the npm package, the `.skill` file or the installed skill.
+
+| Pack | Sample app | Planted issues |
+|---|---|---|
+| `go` | Payroll API (net/http) | 11 |
+| `rust` | Wallet API (Axum) | 12 |
+| `java-spring` | Grants portal (Spring Boot) | 10 |
+| `python-web` | Shop API (FastAPI) | 10 |
+| `containers-iac` | Dockerfile, Compose, Kubernetes, Terraform, GitHub Actions | 11 |
+| `wordpress` | Donations plugin | 8 |
+| `django` | Scholarship applications (DRF) | 8 |
+| `odoo` | Payroll module | 7 |
+| `laravel` | Invoicing API | 7 |
+| `dotnet` | Clinic records API (ASP.NET Core) | 7 |
+| `node` | Volunteer API (Express) | 9 |
+| `flutter-android` | Field data collection app | 8 |
+| `m365-azure` | Bicep, Terraform, Entra/Exchange exports, PowerShell | 8 |
+| `generic-web` | Nginx, Redis, SSH, Grafana, backups | 7 |
+
+Each app mixes classic injection flaws with the flaws scanners miss: maker-checker bypasses, missing ownership checks, unchecked arithmetic on money, race conditions, UI-only limits and dangerous platform settings.
+
+## Run a benchmark
+
+```bash
+python benchmarks/run.py list
+python benchmarks/run.py prepare go                 # copies the app outside the repo and prints the next commands
+# run vapt-squad on the copy as usual (any engine, any model)
+python benchmarks/run.py score go --workspace <workspace>
+```
+
+`score` reports recall (planted issues found), severity agreement (exact and within one band), the misses, and findings that match no planted issue. Those are not automatically false positives: the apps may contain real extra issues. Review them before counting.
+
+A finding matches a planted issue when its location names the right file and its CWE is the same. A CWE from the same family also counts, but then each finding can be credited only once.
+
+## Publishing results
+
+Publish what you measured with its settings: date, vapt-squad version, pack, depth, engine, models, recall, severity agreement, time and cost. Do not publish a single headline number without the setup behind it.
+
+## Adding or changing a sample app
+
+- Keep the app small and realistic, with one planted issue per file and CWE family where possible, so scoring stays unambiguous.
+- Use obviously fake secrets (`...-not-real-...`), never real token formats, so secret scanners and push protection are not triggered.
+- Do not pin dependencies to versions with published vulnerabilities: plant supply-chain issues as unpinned or unreviewed sources instead.
+- Add the row to `truth/<pack>.csv` (`id, cwe, location_hint, severity, description`) and run `python benchmarks/run.py check`.

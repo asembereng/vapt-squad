@@ -1,0 +1,13 @@
+id,cwe,location_hint,severity,description
+GT-01,CWE-306,main.rs,critical,"/api/admin/export and /api/ledger/entry are added after the auth layer, so they are reachable without authentication"
+GT-02,CWE-770,main.rs,medium,DefaultBodyLimit::disable() removes the request body limit
+GT-03,CWE-942,main.rs,medium,CorsLayer::very_permissive() allows any origin with credentials
+GT-04,CWE-248,handlers.rs,medium,statements() unwraps the x-wallet-id header: a missing or malformed header panics the handler
+GT-05,CWE-89,handlers.rs,critical,statements() builds SQL with format! from month and sort query parameters
+GT-06,CWE-639,handlers.rs,high,get_wallet returns any wallet by id without checking the caller owns it
+GT-07,CWE-190,wallet.rs,critical,transfer subtracts with unchecked u64 arithmetic: overdrawing wraps to a huge balance in release builds
+GT-08,CWE-362,wallet.rs,high,transfer reads then writes the balance without a transaction or row lock (double spend under concurrency)
+GT-09,CWE-125,ledger.rs,high,entry_at uses unsafe get_unchecked with a user-supplied index (out-of-bounds read)
+GT-10,CWE-338,token.rs,high,Session tokens come from StdRng seeded with the current second
+GT-11,CWE-798,config.rs,high,JWT signing secret hard-coded in source
+GT-12,CWE-829,Cargo.toml,low,fx-rates git dependency without a pinned rev

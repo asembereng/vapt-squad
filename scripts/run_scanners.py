@@ -24,11 +24,20 @@ from _common import load_engagement  # noqa: E402
 SEMGREP_PACKS = {
     "django": ["p/django", "p/python"], "odoo": ["p/python"], "node": ["p/javascript", "p/typescript", "p/nodejs"],
     "laravel": ["p/php", "p/laravel"], "dotnet": ["p/csharp"], "flutter-android": ["p/kotlin", "p/java"],
-    "generic-web": ["p/dockerfile"], "m365-azure": ["p/terraform"],
+    "go": ["p/golang"], "rust": ["p/rust"], "java-spring": ["p/java", "p/findsecbugs"], "python-web": ["p/python", "p/flask"],
+    "containers-iac": ["p/dockerfile", "p/kubernetes", "p/terraform", "p/github-actions"], "wordpress": ["p/php"],
+    "m365-azure": ["p/terraform"],
 }
-CODEQL_LANGS = {"django": "python", "odoo": "python", "node": "javascript-typescript", "dotnet": "csharp",
-                "flutter-android": "java-kotlin"}
-COMPILED = {"csharp", "java-kotlin"}
+CODEQL_LANGS = {"django": "python", "odoo": "python", "python-web": "python", "node": "javascript-typescript",
+                "dotnet": "csharp", "flutter-android": "java-kotlin", "java-spring": "java-kotlin", "go": "go", "rust": "rust"}
+# compiled languages CodeQL must build (autobuild); Rust and Java also support build-mode=none, but a real build is
+# more accurate for Java/Kotlin, so only Rust is analysed without a build
+COMPILED = {"csharp", "java-kotlin", "go"}
+
+
+def dirs_with(target: Path, filename: str, limit: int = 10) -> list[Path]:
+    skip = {"node_modules", "vendor", "target", ".git", ".venv", "venv"}
+    return [p.parent for p in sorted(target.rglob(filename)) if not skip & set(p.relative_to(target).parts)][:limit]
 
 
 def run(cmd: list[str] | str, cwd: Path, timeout: int, shell=False) -> tuple[int, str]:
@@ -65,6 +74,8 @@ def json_count(path: Path, kind: str) -> int:
         return sum(len(p.get("vulnerabilities", [])) for r in d.get("results", []) for p in r.get("packages", []))
     if kind == "npm":
         return int(d.get("metadata", {}).get("vulnerabilities", {}).get("total", 0))
+    if kind == "cargo-audit":
+        return int(d.get("vulnerabilities", {}).get("count", 0))
     if kind == "hadolint":
         return len(d) if isinstance(d, list) else -1
     return -1
@@ -136,7 +147,7 @@ def main() -> int:
                 record(f"codeql:{lang}", "ok" if f.exists() else "failed", f.name, sarif_count(f) if f.exists() else None,
                        "" if f.exists() else log[-200:])
 
-        if want("bandit") and any(s in stacks for s in ("django", "odoo")):
+        if want("bandit") and any(s in stacks for s in ("django", "odoo", "python-web")):
             if shutil.which("bandit"):
                 f = out / f"bandit{sfx}.json"
                 run(["bandit", "-r", str(target), "-f", "json", "-o", str(f), "-q", "-x", ".venv,venv,node_modules,tests"], ws, a.timeout)
@@ -173,7 +184,7 @@ def main() -> int:
             else:
                 record("osv-scanner", "missing")
 
-        if want("pip-audit") and any(s in stacks for s in ("django", "odoo")):
+        if want("pip-audit") and any(s in stacks for s in ("django", "odoo", "python-web")):
             reqs = [p for p in target.rglob("requirements*.txt") if "node_modules" not in p.parts][:5]
             if not shutil.which("pip-audit"):
                 record("pip-audit", "missing")
@@ -208,7 +219,7 @@ def main() -> int:
             else:
                 record("dotnet", "missing")
 
-        if want("checkov") and any(s in stacks for s in ("generic-web", "m365-azure")):
+        if want("checkov") and any(s in stacks for s in ("containers-iac", "m365-azure")):
             if shutil.which("checkov"):
                 d = out / f"checkov{sfx}"
                 run(["checkov", "-d", str(target), "-o", "sarif", "--output-file-path", str(d), "--quiet", "--compact"], ws, a.timeout)
@@ -217,7 +228,7 @@ def main() -> int:
             else:
                 record("checkov", "missing")
 
-        if want("hadolint") and "generic-web" in stacks:
+        if want("hadolint") and "containers-iac" in stacks:
             files = [p for p in target.rglob("Dockerfile*") if "node_modules" not in p.parts][:10]
             if not shutil.which("hadolint"):
                 record("hadolint", "missing")
@@ -225,6 +236,79 @@ def main() -> int:
                 f = out / f"hadolint{sfx}.json"
                 run(f"hadolint -f json {' '.join(json.dumps(str(x)) for x in files)} > {json.dumps(str(f))}", ws, a.timeout, shell=True)
                 record("hadolint", "ok" if f.exists() else "failed", f.name, json_count(f, "hadolint") if f.exists() else None)
+
+        if want("gosec") and "go" in stacks:
+            mods = dirs_with(target, "go.mod")
+            if not shutil.which("gosec"):
+                record("gosec", "missing")
+            for i, d in enumerate(mods if shutil.which("gosec") else []):
+                f = out / f"gosec{sfx}-{i}.sarif"
+                run(["gosec", "-quiet", "-no-fail", "-fmt", "sarif", "-out", str(f), "./..."], d, a.timeout)
+                record("gosec", "ok" if f.exists() else "failed", f.name, sarif_count(f) if f.exists() else None,
+                       str(d.relative_to(target)) or ".")
+
+        if want("govulncheck") and "go" in stacks:
+            mods = dirs_with(target, "go.mod")
+            if not shutil.which("govulncheck"):
+                record("govulncheck", "missing")
+            for i, d in enumerate(mods if shutil.which("govulncheck") else []):
+                f = out / f"govulncheck{sfx}-{i}.sarif"
+                run(f"govulncheck -format sarif ./... > {json.dumps(str(f))}", d, a.timeout, shell=True)
+                ok = f.exists() and f.stat().st_size > 0
+                record("govulncheck", "ok" if ok else "failed", f.name, sarif_count(f) if ok else None,
+                       (str(d.relative_to(target)) or ".") + "; needs the Go vulnerability database (network or GOVULNDB mirror)")
+
+        if want("cargo-audit") and "rust" in stacks:
+            locks = dirs_with(target, "Cargo.lock")
+            if not shutil.which("cargo-audit"):
+                record("cargo-audit", "missing")
+            elif not locks:
+                record("cargo-audit", "failed", note="no Cargo.lock: commit one (applications) or run `cargo generate-lockfile` on a copy")
+            for i, d in enumerate(locks if shutil.which("cargo-audit") else []):
+                f = out / f"cargo-audit{sfx}-{i}.json"
+                run(f"cargo-audit audit --json > {json.dumps(str(f))}", d, a.timeout, shell=True)
+                ok = f.exists() and f.stat().st_size > 0
+                record("cargo-audit", "ok" if ok else "failed", f.name, json_count(f, "cargo-audit") if ok else None,
+                       str(d.relative_to(target)) or ".")
+
+        if want("cargo-deny") and "rust" in stacks:
+            crates = dirs_with(target, "Cargo.toml", limit=3)
+            if not shutil.which("cargo-deny"):
+                record("cargo-deny", "missing")
+            for i, d in enumerate(crates if shutil.which("cargo-deny") else []):
+                f = out / f"cargo-deny{sfx}-{i}.json"
+                run(f"cargo-deny --format json check advisories bans sources 2> {json.dumps(str(f))}", d, a.timeout, shell=True)
+                record("cargo-deny", "ok" if f.exists() else "failed", f.name, None, str(d.relative_to(target)) or ".")
+
+        if want("dependency-check") and "java-spring" in stacks:
+            if shutil.which("dependency-check") or shutil.which("dependency-check.sh"):
+                exe = shutil.which("dependency-check") or shutil.which("dependency-check.sh")
+                d = out / f"dependency-check{sfx}"
+                run([exe, "--scan", str(target), "--format", "SARIF", "--out", str(d), "--project", "vapt-squad"], ws, a.timeout)
+                f = d / "dependency-check-report.sarif"
+                record("dependency-check", "ok" if f.exists() else "failed", str(f.relative_to(out)), sarif_count(f) if f.exists() else None)
+            else:
+                record("dependency-check", "missing")
+
+        if want("trivy-config") and "containers-iac" in stacks:
+            if shutil.which("trivy"):
+                f = out / f"trivy-config{sfx}.sarif"
+                run(["trivy", "config", "--format", "sarif", "-o", str(f), str(target)], ws, a.timeout)
+                record("trivy-config", "ok" if f.exists() else "failed", f.name, sarif_count(f) if f.exists() else None)
+            else:
+                record("trivy-config", "missing")
+
+        if want("phpcs") and "wordpress" in stacks:
+            if shutil.which("phpcs"):
+                f = out / f"phpcs{sfx}.json"
+                run(f"phpcs --standard=WordPress --sniffs=WordPress.Security.EscapeOutput,WordPress.Security.NonceVerification,"
+                    f"WordPress.Security.ValidatedSanitizedInput,WordPress.DB.PreparedSQL --report=json "
+                    f"--ignore=*/vendor/*,*/node_modules/* {json.dumps(str(target))} > {json.dumps(str(f))}", ws, a.timeout, shell=True)
+                ok = f.exists() and f.stat().st_size > 0
+                note = "" if ok else "needs the WordPress Coding Standards (composer global require wp-coding-standards/wpcs)"
+                record("phpcs", "ok" if ok else "failed", f.name, None, note)
+            else:
+                record("phpcs", "missing")
 
     summary = {"generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "results": results}
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")

@@ -1,0 +1,8 @@
+id,cwe,location_hint,severity,description
+GT-01,CWE-319,nginx.conf,medium,Port 80 serves the app directly instead of redirecting to HTTPS; no HSTS
+GT-02,CWE-326,nginx.conf,medium,TLS 1.0 and 1.1 enabled
+GT-03,CWE-552,nginx.conf,critical,/backups/ served with autoindex: database dumps downloadable
+GT-04,CWE-306,redis.conf,high,Redis bound to all interfaces with protected mode off and no password
+GT-05,CWE-287,sshd_config,high,Root login and password authentication allowed over SSH
+GT-06,CWE-1188,grafana.ini,high,Grafana default admin password and anonymous Editor access
+GT-07,CWE-312,backup.sh,high,Unencrypted database dumps written into the web root

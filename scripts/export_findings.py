@@ -11,6 +11,7 @@ Rejected findings are never exported; Draft ones only with --include-draft.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -23,6 +24,12 @@ from _common import (SKILL_DIR, crosswalk, load_engagement, load_findings, score
 # security-severity floor per priority, so GitHub's ranking reflects mission impact, not CVSS alone
 FLOOR = {"Critical-Silent": 10.0, "Critical": 9.0, "High": 7.0, "Medium": 4.0, "Low": 0.1, "Info": 0.0}
 LEVEL = {"Critical-Silent": "error", "Critical": "error", "High": "error", "Medium": "warning", "Low": "note", "Info": "note"}
+
+
+
+def skill_version() -> str:
+    m = re.search(r'version:\s*"([^"]+)"', (Path(__file__).resolve().parent.parent / "SKILL.md").read_text(encoding="utf-8"))
+    return m.group(1) if m else "unknown"
 
 
 def to_record(f: dict) -> dict:
@@ -72,7 +79,7 @@ def to_sarif(records: list[dict], eng: dict, root: str) -> dict:
         })
         locs = []
         for loc in r.get("location") or []:
-            mm = re.match(r"^(.*?)(?::(\d+))?$", loc.strip())
+            mm = re.match(r"^(.*?)(?::(\d+)(?:-\d+)?)?(?:#\S+)?$", loc.strip())
             path, line = mm.group(1), int(mm.group(2) or 1)
             if root and path.startswith(root):
                 path = path[len(root):].lstrip("/")
@@ -80,8 +87,12 @@ def to_sarif(records: list[dict], eng: dict, root: str) -> dict:
                                               "region": {"startLine": line}}})
         if not locs:
             locs = [{"logicalLocations": [{"name": r.get("component", "")[:200], "kind": "module"}]}]
+        first = (r.get("location") or [r.get("component", "")])[0]
+        fp_key = "|".join([str(r.get("cwe", "")).upper(), re.sub(r":\d+(-\d+)?", "", str(first)).strip(), r.get("stack") or ""])
         results.append({
-            "ruleId": r["id"], "level": LEVEL.get(r.get("priority"), "warning"),
+            "ruleId": r["id"],
+            # stable across runs and line shifts, so code scanning tracks the same issue instead of opening a new one
+            "partialFingerprints": {"vaptSquadFinding/v1": hashlib.sha256(fp_key.encode()).hexdigest()[:32]}, "level": LEVEL.get(r.get("priority"), "warning"),
             "message": {"text": f"[{r.get('priority')}/{r.get('impact')}] {r['title']}"},
             "locations": locs,
             "properties": {"status": r.get("status"), "nature": r.get("nature"), "owner": r.get("owner"),
@@ -91,7 +102,7 @@ def to_sarif(records: list[dict], eng: dict, root: str) -> dict:
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0",
         "runs": [{
             "tool": {"driver": {"name": "vapt-squad", "informationUri": "https://github.com/asembereng/vapt-squad",
-                                "version": "1.2.0", "rules": rules}},
+                                "version": skill_version(), "rules": rules}},
             "results": results,
             "properties": {"profile": eng.get("profile"), "depth": eng.get("depth"), "mode": eng.get("mode")},
         }],

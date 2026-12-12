@@ -3,7 +3,7 @@ name: vapt-squad
 description: Run an independent, multi-agent vulnerability assessment and penetration test (VAPT) of a software system, with a project-manager agent coordinating specialist agents (web/API, code review, crypto, mobile, cloud, data integrity, privacy, supply chain) and an independent validator, producing detailed reports with stack-specific recommendations in English and/or French. Use this skill whenever the user asks for a security assessment, pentest, VAPT, security review, audit of code or infrastructure, pre-release or go-live security check, retest of earlier findings, or wants to know whether a system is safe to deploy, for any client or sector (government, fintech/payments, health, NGO/donor, ERP/enterprise, SaaS, e-commerce), even if they do not say "VAPT" or "multi-agent". Works in Claude Code, Codex, Gemini CLI, OpenCode and other Agent Skills tools.
 license: MIT
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
   author: Asembereng
   languages: [en, fr]
 ---
@@ -112,7 +112,10 @@ python scripts/validate_findings.py --workspace <ws>     # schema, enums, priori
 python scripts/coverage_check.py   --workspace <ws>     # no blank coverage cells, every gap has a reason
 python scripts/hash_manifest.py    --workspace <ws> create|verify
 python scripts/guard.py verify     --workspace <ws>     # evidence hash chain intact
+python scripts/status.py           --workspace <ws>     # complete / incomplete (with reasons) / stopped / expired
 ```
+
+`validate_findings.py` also rejects invented code locations (every `path:line#symbol` must exist in the target) and enforces A13's ten-point checklist (`checks:` in the finding header): a finding that fails a check is Rejected, and nothing is Validated with an open question. Severity reasoning and writing rules are in `references/severity.md` §3a and `references/reporting.md` §6.
 
 ### Step 7 — Produce the reports
 

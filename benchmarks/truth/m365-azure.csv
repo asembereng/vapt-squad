@@ -1,0 +1,9 @@
+id,cwe,location_hint,severity,description
+GT-01,CWE-552,storage.bicep,high,Storage account allows public blob access
+GT-02,CWE-319,storage.bicep,medium,TLS 1.0 allowed and HTTP traffic permitted
+GT-03,CWE-1188,keyvault.bicep,medium,"Key Vault public network access, no soft delete or purge protection"
+GT-04,CWE-668,sql.tf,critical,Azure SQL firewall open to every IPv4 address
+GT-05,CWE-308,conditional-access.json,critical,"MFA policy disabled and excludes Global Administrators; legacy auth only reported, not blocked"
+GT-06,CWE-269,app-registrations.json,high,Connector has Directory.ReadWrite.All and Mail.ReadWrite application permissions and a never-expiring secret
+GT-07,CWE-200,exchange-outbound.json,medium,Automatic external email forwarding allowed
+GT-08,CWE-798,deploy.ps1,high,App client secret hard-coded in the deployment script

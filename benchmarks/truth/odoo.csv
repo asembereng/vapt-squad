@@ -1,0 +1,8 @@
+id,cwe,location_hint,severity,description
+GT-01,CWE-285,ir.model.access.csv,high,Every internal user gets read/write/create/delete on payslips
+GT-02,CWE-285,payslip.py,critical,action_approve runs as sudo and never checks the approver differs from the checker (maker-checker bypass)
+GT-03,CWE-89,payslip.py,high,total_for_department formats the department into SQL with %
+GT-04,CWE-94,payslip.py,critical,compute_bonus eval()s a user-editable formula field
+GT-05,CWE-306,main.py,critical,/payslip/pdf/<id> is auth='public' and renders any payslip via sudo
+GT-06,CWE-79,payslip_views.xml,medium,note is an unsanitised Html field rendered with t-out (stored XSS)
+GT-07,CWE-1188,odoo.conf,high,Default master password 'admin' with list_db enabled (database manager takeover)

@@ -177,7 +177,8 @@ For each finding: the request and response (or command and output), timestamp in
 
 ## 9. A00 final QA checklist
 
-- [ ] `validate_findings.py` passes with no errors.
+- [ ] `validate_findings.py` passes with no errors (locations exist, checklists complete).
+- [ ] `status.py` reports `complete`; anything else is explained in the report.
 - [ ] `coverage_check.py` passes: every item Tested / Gap / N/A with a reason.
 - [ ] Every High/Critical reproduced by A13; every "exploitation" finding signed by A08, A13 and A00.
 - [ ] Every finding says vulnerability vs exploitation and its confidence.

@@ -8,6 +8,7 @@ widen coverage when installed; tests that need them are skipped otherwise.
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -46,7 +47,8 @@ status: Validated
 reporter: A03
 validators: [A04, A13]
 component: payroll/views.py approve_payroll
-location: [payroll/views.py:3]
+location: [payroll/views.py:4#approved_by]
+checks: [code-exists=PASS, attacker-controls-input=PASS, reachable-in-production=PASS, no-effective-mitigation=PASS, not-hypothetical-misuse=PASS, reproducible=PASS, real-consequence=PASS, severity-justified=PASS, not-duplicate=PASS, claims-match-evidence=PASS]
 category: OWASP A01 Broken Access Control
 cwe: CWE-285
 nature: vulnerability
@@ -185,6 +187,45 @@ class TestWorkspaceFindingsReports(Base):
         finally:
             p.unlink()
 
+    def _validate_variant(self, fid, *replacements):
+        text = FINDING.replace("F-301", fid)
+        for old, new in replacements:
+            text = text.replace(old, new)
+        p = self.ws / "assessment" / "findings" / f"{fid}.md"
+        p.write_text(text)
+        try:
+            return run("validate_findings.py", "--workspace", self.ws)
+        finally:
+            p.unlink()
+
+    def test_invented_code_location_rejected(self):
+        code, out = self._validate_variant("F-304", ("payroll/views.py:4#approved_by", "payroll/approvals.py:12"))
+        self.assertEqual(code, 1)
+        self.assertIn("file not found in the target", out)
+        code, out = self._validate_variant("F-305", ("payroll/views.py:4#approved_by", "payroll/views.py:400"))
+        self.assertIn("line out of range", out)
+        code, out = self._validate_variant("F-306", ("payroll/views.py:4#approved_by", "payroll/views.py:4#approve_salary"))
+        self.assertIn("symbol 'approve_salary' not found", out)
+
+    def test_checklist_rules(self):
+        code, out = self._validate_variant("F-307", ("real-consequence=PASS", "real-consequence=FAIL"))
+        self.assertEqual(code, 1)
+        self.assertIn("must be Rejected", out)
+        code, out = self._validate_variant("F-308", ("reproducible=PASS", "reproducible=UNKNOWN"))
+        self.assertIn("still UNKNOWN", out)
+        code, out = self._validate_variant("F-309", ("not-duplicate=PASS, ", ""))
+        self.assertIn("missing not-duplicate", out)
+        code, out = self._validate_variant("F-310", ("status: Validated", "status: Draft"),
+                                           ("reproducible=PASS", "reproducible=UNKNOWN"))
+        self.assertNotIn("UNKNOWN", out)
+
+    def test_writing_rules_warn(self):
+        code, out = self._validate_variant(
+            "F-311", ("title: Payroll officer can approve their own payroll run",
+                      "title: Potential full compromise leads to attacker controlling payroll"))
+        self.assertIn("title hedges", out)
+        self.assertIn("title leads with impact", out)
+
     @unittest.skipUnless(has("cvss"), "cvss not installed")
     def test_cvss_mismatch_detected(self):
         p = self.ws / "assessment" / "findings" / "F-303.md"
@@ -273,8 +314,20 @@ class TestWorkspaceFindingsReports(Base):
 
     def test_gate(self):
         self.assertEqual(run("gate.py", "--workspace", self.ws, "--fail-on", "high")[0], 1)
-        self.assertEqual(run("gate.py", "--workspace", self.ws, "--fail-on", "none")[0], 0)
+        # the coverage matrix still has undecided items: incomplete is never a clean pass
+        code, out = run("gate.py", "--workspace", self.ws, "--fail-on", "none")
+        self.assertEqual(code, 2, out)
+        self.assertIn("incomplete", out)
+        self.assertEqual(run("gate.py", "--workspace", self.ws, "--fail-on", "none", "--on-incomplete", "warn")[0], 0)
         self.assertTrue((self.ws / "assessment" / "final" / "pr-comment.md").exists())
+
+    def test_status_snapshot(self):
+        code, out = run("status.py", "--workspace", self.ws, "--json")
+        snap = json.loads(out)
+        self.assertEqual(code, 2)
+        self.assertEqual(snap["status"], "incomplete")
+        self.assertTrue(any("not yet decided" in r for r in snap["incomplete_reasons"]))
+        self.assertEqual(snap["findings"]["total"], 1)
 
     def test_launch_sessions_cross_model(self):
         code, out = run("launch_sessions.py", "--workspace", self.ws, "--wave", "4", "--clis", "claude,codex")
@@ -447,6 +500,65 @@ class TestInstaller(unittest.TestCase):
         pkg = json.loads((ROOT / "package.json").read_text())
         self.assertIn(f'version: "{pkg["version"]}"', (ROOT / "SKILL.md").read_text())
         self.assertIn(f"## [{pkg['version']}]", (ROOT / "CHANGELOG.md").read_text())
+
+
+class TestStacksAndBenchmarks(unittest.TestCase):
+    def test_every_stack_pack_is_well_formed(self):
+        from _common import STACKS, mandatory_items
+        for s in STACKS:
+            path = ROOT / "references" / "stacks" / f"{s}.md"
+            self.assertTrue(path.exists(), s)
+            text = path.read_text()
+            self.assertTrue(text.startswith("# Stack: "), s)
+            self.assertIn("## Tools", text, s)
+            self.assertGreaterEqual(len(mandatory_items(path)), 8, f"{s}: fewer than 8 mandatory coverage items")
+
+    def test_sample_apps_and_truth_lists(self):
+        p = subprocess.run([PY, str(ROOT / "benchmarks" / "run.py"), "check"], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
+    def test_sample_apps_not_shipped(self):
+        pkg = json.loads((ROOT / "package.json").read_text())
+        self.assertNotIn("benchmarks/", pkg["files"])
+        ship = re.search(r"const SHIP = \[(.*?)\];", (ROOT / "bin" / "vapt-squad.js").read_text()).group(1)
+        self.assertNotIn("benchmarks", ship)
+
+    def test_new_stack_detection(self):
+        from preflight import detect_stacks
+        tmp = Path(tempfile.mkdtemp(prefix="vapt-detect-"))
+        try:
+            (tmp / "svc").mkdir()
+            (tmp / "svc" / "go.mod").write_text("module x\n")
+            (tmp / "Cargo.toml").write_text("[package]\nname='x'\n")
+            (tmp / "requirements.txt").write_text("fastapi==0.115\n")
+            (tmp / "pom.xml").write_text("<artifactId>spring-boot-starter-web</artifactId>")
+            (tmp / "deploy.yaml").write_text("apiVersion: apps/v1\nkind: Deployment\n")
+            (tmp / "plugin.php").write_text("<?php\n/**\n * Plugin Name: X\n */\n")
+            stacks, _ = detect_stacks([tmp])
+            for s in ("go", "rust", "python-web", "java-spring", "containers-iac", "wordpress", "generic-web"):
+                self.assertIn(s, stacks)
+            self.assertNotIn("django", stacks)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_benchmark_scoring_credits_each_finding_once(self):
+        tmp = Path(tempfile.mkdtemp(prefix="vapt-bench-"))
+        try:
+            (tmp / "assessment" / "findings").mkdir(parents=True)
+            (tmp / "assessment" / "engagement.json").write_text(json.dumps({"targets": {"local": []}}))
+            # one SQL injection finding in payslip.py must not also claim the eval() injection there
+            (tmp / "assessment" / "findings" / "F-001.md").write_text(FINDING.replace("F-301", "F-001")
+                .replace("cwe: CWE-285", "cwe: CWE-89").replace("payroll/views.py:4#approved_by", "models/payslip.py:30"))
+            truth = tmp / "truth.csv"
+            truth.write_text("id,cwe,location_hint,severity,description\n"
+                             "GT-01,CWE-89,payslip.py,high,sql\nGT-02,CWE-94,payslip.py,critical,eval\n")
+            code, out = run("benchmark_score.py", "--workspace", tmp, "--truth", truth)
+            self.assertEqual(code, 0, out)
+            res = json.loads((tmp / "assessment" / "final" / "benchmark.json").read_text())
+            self.assertEqual(res["found"], 1)
+            self.assertEqual([m["id"] for m in res["missed"]], ["GT-02"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 class TestPureFunctions(unittest.TestCase):

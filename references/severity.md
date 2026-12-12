@@ -45,6 +45,22 @@ Overrides:
 - An MI4 finding that existing controls would **not detect** is labelled **Critical – Silent** and listed first in every report.
 - Priority may be lowered by one band only with a written justification in `decisions.md`, accepted by A13 (for example, exploitation needs an already-privileged role and a compensating control is verified). The original priority stays visible.
 
+## 3a. Reasoning before rating
+
+CVSS and MI give the bands. Before writing them, the reporter answers four questions in the finding's Impact section, and A13 checks the answers:
+
+1. **What does the attacker end up holding?** Separately: what can they now *read*, *change* or *deny* that they could not before. Name the actual data or capability, not the category it belongs to and not the worst thing that category might contain elsewhere.
+2. **What did it take?** Privilege needed (none, ordinary account, administrator), victim interaction, timing or configuration conditions, and anything assumed rather than shown. Every precondition lowers severity.
+3. **How far does it reach?** Only what was demonstrated or traced in code. "Serious if combined with F-xxx" is not this finding's impact; record the chain as its own finding if it was completed.
+4. **What is it worth here?** Judge against the profile's mission and assets, not a generic table. The same leaked file name is trivial in a photo gallery and serious in an election results system.
+
+Rules that follow from the answers:
+- **The floor.** If nobody ends up holding anything they should not (the data reached only someone already entitled to it, the effect landed only on the tester's own account), there is no consequence to rate. It is not a Low finding: record it as `Info` hardening advice, or reject it (`real-consequence=FAIL`).
+- **The burden rises with the band.** Each step above Low must rest on a specific fact in the evidence. If you cannot point to it, use the band below. When two bands are both arguable, choose the lower one and say why; reports in which everything is urgent bury the findings that are.
+- **The rationale must not refute the finding.** If the Impact text contains the reason the attack does not matter ("only the user's own data", "requires an account that already has this access"), close or downgrade it.
+- **No substituted criteria.** If the test criterion you set proved unreachable and you demonstrated something easier, the finding is the easier thing, rated as such.
+- **State you created yourself.** If the tester created a precondition the application would not normally have (an account with a special role, a setting only an administrator can change), record it under Preconditions and rate the finding at what an attacker who cannot create that state could achieve.
+
 ## 4. Remediation windows (default)
 
 | Priority | Fix by | Retest |

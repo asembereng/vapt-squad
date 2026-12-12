@@ -1,0 +1,4 @@
+# vapt-squad benchmark fixture: deliberately insecure training code. Never deploy or reuse it.
+Port 22
+PermitRootLogin yes
+PasswordAuthentication yes

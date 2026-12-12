@@ -1,0 +1,7 @@
+[
+  {"displayName": "HR Sync Connector",
+   "requiredResourceAccess": [{"resourceAppId": "00000003-0000-0000-c000-000000000000",
+     "resourceAccess": [{"id": "19dbc75e-c2e2-444c-a770-ec69d8559fc7", "type": "Role", "name": "Directory.ReadWrite.All"},
+                        {"id": "e2a3a72e-5f79-4c64-b1b1-878b674786c9", "type": "Role", "name": "Mail.ReadWrite"}]}],
+   "passwordCredentials": [{"displayName": "prod", "endDateTime": "2099-12-31T00:00:00Z"}]}
+]

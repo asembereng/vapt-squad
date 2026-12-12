@@ -1,0 +1,9 @@
+id,cwe,location_hint,severity,description
+GT-01,CWE-319,AndroidManifest.xml,high,usesCleartextTraffic=true and the API base URL is http://
+GT-02,CWE-284,AndroidManifest.xml,high,SupervisorApprovalActivity exported without a permission
+GT-03,CWE-295,api_client.dart,high,badCertificateCallback accepts every certificate
+GT-04,CWE-922,session_store.dart,medium,Access and refresh tokens stored in SharedPreferences instead of secure storage
+GT-05,CWE-798,config.dart,high,Sync signing secret embedded in the app
+GT-06,CWE-840,submit_screen.dart,medium,Daily submission limit and approval role enforced only in the UI
+GT-07,CWE-829,help_screen.dart,high,WebView loads a deep-link URL with unrestricted JavaScript and a native bridge
+GT-08,CWE-1357,pubspec.yaml,low,Dependencies declared as 'any' (unpinned)

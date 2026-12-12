@@ -24,7 +24,8 @@ owner: Backend lead
 window: 0-7              # 0-7 | 0-30 | 30-90 | 90+ | next-release
 standards: [ASVS 4.0.3 V4.1.3, ASVS V4.2.1, ISO 27001 A.5.15]
 stack: django
-location: [workflow/views.py:142]   # optional but recommended for code findings: path:line relative to the target
+location: [workflow/views.py:142#bulk_approve]   # code findings: path:line, path:start-end, optional #symbol; checked against the target
+checks: [code-exists=PASS, attacker-controls-input=PASS, reachable-in-production=PASS, no-effective-mitigation=PASS, not-hypothetical-misuse=PASS, reproducible=PASS, real-consequence=PASS, severity-justified=PASS, not-duplicate=PASS, claims-match-evidence=PASS]
 attack: []               # optional ATT&CK override; otherwise derived from the CWE crosswalk
 prior: none              # prior finding id if this is a repeat, else none
 fix_status: none         # set by fix_review.py: none | proposed | reviewed-pass | reviewed-fail | merged
@@ -61,3 +62,20 @@ A JSON Schema of the exported finding is in `schemas/finding.schema.json`; `expo
 - `nature: exploitation`: A08 and A13 among validators.
 - The four body headings present and non-empty.
 - No apparent secrets (private keys, cloud keys, tokens, passwords) anywhere in the file.
+- **Every `location` must exist.** Paths are resolved against the local targets: a missing file, a line beyond the end of the file, or a `#symbol` not found within 15 lines of the cited line is an error. Endpoints and URLs are skipped. This catches invented locations, a known failure of AI reviewers.
+- **Validator checklist.** `checks` lists the ten rules as `rule=PASS|FAIL|UNKNOWN|N/A`. Validated, Accepted-Risk and Fixed findings need all ten, each PASS or N/A (give the reason for N/A in the Validation section, naming the rule). Any FAIL requires status Rejected. UNKNOWN is allowed only in Draft or Disputed.
+
+| Check | PASS means |
+|---|---|
+| `code-exists` | every cited file, line and symbol exists in the target as quoted |
+| `attacker-controls-input` | the untrusted entry point is cited (N/A for intrinsic flaws: hard-coded secret, broken algorithm, configuration) |
+| `reachable-in-production` | the path is live in the deployed configuration, not test, mock or debug-only code |
+| `no-effective-mitigation` | controls on the path were checked and do not stop it |
+| `not-hypothetical-misuse` | the flaw is in this code, not in an imagined misuse by a caller |
+| `reproducible` | the steps reproduce it; races count if an attacker can automate retries |
+| `real-consequence` | someone ends up able to read, change or deny something they should not (see severity.md, "The floor") |
+| `severity-justified` | each band above Low rests on a fact cited in the evidence |
+| `not-duplicate` | not a restatement of another finding at the same location and control |
+| `claims-match-evidence` | title, impact and severity claim no more than was observed |
+
+- **Wording (warnings).** Hedged titles ("potential", "possible", "could"), impact-led titles ("full compromise", "leads to"), and hedging in a Validated finding's Summary or Impact.

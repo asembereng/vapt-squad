@@ -19,6 +19,8 @@ owner: <role>
 window: next-release
 standards: []
 stack: <stack>
+location: []
+checks: [code-exists=UNKNOWN, attacker-controls-input=UNKNOWN, reachable-in-production=UNKNOWN, no-effective-mitigation=UNKNOWN, not-hypothetical-misuse=UNKNOWN, reproducible=UNKNOWN, real-consequence=UNKNOWN, severity-justified=UNKNOWN, not-duplicate=UNKNOWN, claims-match-evidence=UNKNOWN]
 prior: none
 ---
 

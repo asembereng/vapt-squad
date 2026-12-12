@@ -1,0 +1,11 @@
+id,cwe,location_hint,severity,description
+GT-01,CWE-863,SecurityConfig.java,critical,permitAll on /api/** is matched before /api/admin/** so admin APIs need no authentication
+GT-02,CWE-352,SecurityConfig.java,medium,CSRF disabled while using cookie-based form login sessions
+GT-03,CWE-200,application.properties,high,"All actuator endpoints exposed (heapdump, env) and stack traces returned to clients"
+GT-04,CWE-798,application.properties,medium,Database password committed in application.properties
+GT-05,CWE-915,UserController.java,high,PUT /api/users/me binds the User entity directly: a user can set their own role
+GT-06,CWE-917,ReportController.java,critical,SpEL expression parsed from the filter request parameter (expression injection / RCE)
+GT-07,CWE-89,GrantService.java,critical,Native SQL built by concatenating the donor parameter
+GT-08,CWE-362,DisbursementService.java,high,Remaining balance checked then updated without locking: concurrent disbursements overspend the grant
+GT-09,CWE-502,ImportService.java,critical,ObjectInputStream.readObject on an uploaded file
+GT-10,CWE-611,XmlBudgetParser.java,high,DocumentBuilderFactory with DTDs and external entities enabled (XXE)

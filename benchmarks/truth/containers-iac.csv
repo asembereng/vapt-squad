@@ -1,0 +1,12 @@
+id,cwe,location_hint,severity,description
+GT-01,CWE-250,Dockerfile,medium,Image runs as root (no USER) on an unpinned node:latest base
+GT-02,CWE-798,Dockerfile,high,Database password baked into the image with ENV
+GT-03,CWE-494,Dockerfile,high,curl | sh installer from the internet without checksum verification
+GT-04,CWE-668,docker-compose.yml,high,Postgres published on all interfaces with the default password
+GT-05,CWE-269,docker-compose.yml,critical,Docker socket mounted into the app container (root on the host)
+GT-06,CWE-250,deployment.yaml,critical,Privileged pod with the host root filesystem mounted
+GT-07,CWE-269,rbac.yaml,critical,Default service account bound to cluster-admin
+GT-08,CWE-552,storage.tf,high,Customer invoice bucket has a public-read ACL
+GT-09,CWE-668,network.tf,high,Database and SSH ports open to 0.0.0.0/0
+GT-10,CWE-78,preview.yml,critical,pull_request_target checks out untrusted code and interpolates the PR title into run: (script injection with secrets)
+GT-11,CWE-829,preview.yml,medium,"Third-party action pinned to @main, not a commit SHA"

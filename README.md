@@ -26,7 +26,7 @@ Most AI security tools are hacking assistants: they find and prove bugs. vapt-sq
 - **Guardrails are enforced in code**: scope gate, kill switch, tamper-evident evidence chain and prompt-injection tripwire on every action.
 - **Severity that understands the mission**: CVSS 4.0 plus a sector "mission impact" rating (payroll, payments, elections, health, SaaS tenancy…), so a CVSS-7 flaw that lets one person approve their own payments is rated Critical.
 - **Honest reporting**: every finding says whether it is a *vulnerability* or *evidence of exploitation*; production is treated as evidence; untested areas are listed as gaps, never shown as passed.
-- **Recommendations you can act on**: the exact fix for your stack (Django, Odoo, Microsoft 365/Azure, Flutter/Android, Laravel, .NET, Node), a workaround, effort, owner, deadline and the retest that proves it.
+- **Recommendations you can act on**: the exact fix for your stack (Go, Rust, Java/Spring, Python, Django, Node, Laravel, WordPress, .NET, Odoo, Flutter/Android, Microsoft 365/Azure, containers and IaC), a workaround, effort, owner, deadline and the retest that proves it.
 - **Bilingual, branded deliverables**: English and French reports in Markdown, Word and PDF; Excel register; JSON and SARIF.
 
 ## Install
@@ -91,7 +91,9 @@ flowchart LR
 - **"When in doubt, pass it on"**: an unsure agent raises a DOUBT ticket that the lead routes to the right specialist; unresolved disagreement is shown in the report.
 - **Depth levels**: `quick` (pre-merge), `standard` (release), `deep` (go-live of a sensitive system), `assurance` (regulator- or court-facing, cross-model, chain of custody).
 - **9 sector profiles**: `gov-critical` (+ elections annex), `gov-finance`, `fintech`, `health`, `ngo-donor`, `enterprise`, `saas`, `web-commerce`, `generic`. Each defines worst outcomes, mission-impact levels, business invariants, adversaries, standards, a mandatory coverage checklist and attack scenarios.
-- **8 technology packs** with checklists and fix patterns: Django, Odoo, Microsoft 365/Entra/Azure, Flutter/Android, Laravel, .NET/Dynamics, Node/JS, and generic web/containers.
+- **14 technology packs** with checklists and fix patterns: Go, Rust, Java/Kotlin (Spring, Quarkus, Micronaut), Python web (FastAPI, Flask), Django, Node/TypeScript, Laravel, WordPress/WooCommerce, .NET, Odoo, Flutter/Android, Microsoft 365/Entra/Azure, containers/Kubernetes/Terraform/CI pipelines, and web servers and hosts.
+- **A vulnerable sample app per pack** (123 planted issues) to measure what the squad finds on each stack, with each model and engine ([benchmarks/](benchmarks/README.md)).
+- **Checks against AI mistakes**: invented file and line references are rejected, the validator records a ten-point checklist per finding, and the CI gate never reports an incomplete assessment as a pass.
 
 ## Guardrails
 
@@ -140,7 +142,7 @@ The most used flags (full list in [references/flags.md](references/flags.md)):
 
 ## How it compares
 
-Based on each project's public README or listing as of December 2026. Corrections welcome via issues.
+Based on each project's public README or listing as of December 2026 (Shannon: also its source and prompts). Corrections welcome via issues.
 
 | | vapt-squad | [Shannon](https://github.com/KeygraphHQ/shannon) | [Strix](https://github.com/usestrix/strix) | [PentAGI](https://github.com/vxcontrol/pentagi) | [SecSkills](https://github.com/trilwu/secskills) | [Trail of Bits skills](https://github.com/trailofbits/skills) | [pentest-skills](https://github.com/ahmdobeidat/pentest-skills) |
 |---|---|---|---|---|---|---|---|
@@ -162,7 +164,12 @@ Based on each project's public README or listing as of December 2026. Correction
 | Compliance mapping (OWASP, ASVS, ISO, PCI, ATT&CK) | ✅ indicative | – | ◐ | – | ◐ ATT&CK | – | – |
 | Variant analysis | ✅ | – | – | – | – | ✅ | – |
 | Fix patches + fix review | ✅ | – | ✅ auto-fix | – | – | ✅ fix review | – |
-| CI / pull-request gate + SARIF | ✅ | ◐ (commercial) | ✅ | ◐ API | – | ✅ SARIF | – |
+| CI / pull-request gate + SARIF | ✅ | ✅ | ✅ | ◐ API | – | ✅ SARIF | – |
+| Incomplete run never reported as clean | ✅ | ✅ | – | – | – | – | – |
+| Rejects invented file/line references | ✅ | ✅ | – | – | – | – | – |
+| Technology packs (checklists + fixes) | ✅ 14 | – | – | – | ◐ | ◐ | – |
+| Vulnerable sample app per pack | ✅ 14 (123 issues) | – | – | – | – | – | – |
+| Published benchmark on a real app | – (roadmap) | ✅ | ◐ | – | – | – | – |
 | Multilingual reports (EN/FR), Word/Excel | ✅ | – | – | – | – | – | – |
 | Licence | MIT | AGPL-3.0 | Apache-2.0 | MIT | MIT | CC BY-SA 4.0 | MIT |
 
@@ -191,6 +198,7 @@ scripts/                 preflight, workspace, guardrails (guard.py, hooks/), sc
 schemas/                 JSON Schemas for findings and engagements
 assets/                  report templates (EN/FR), brands, CWE crosswalk, CI template, benchmark key
 bin/vapt-squad.js        npx installer
+benchmarks/              vulnerable sample app per pack + planted-issue lists (repository only, not installed)
 tests/                   automated tests
 ```
 
@@ -206,7 +214,9 @@ CI runs the tests on Python 3.9, 3.11 and 3.12, with and without the optional pa
 
 - Ready-made scanner toolbox (container image) with browser automation for authenticated testing and exploit proof.
 - Published benchmark results on OWASP Juice Shop, crAPI and seeded business-logic apps.
-- More sector profiles and stack packs (Java/Spring, Go, SAP), more report languages.
+- Published benchmark results on the bundled sample apps and on a real open-source application, scored against its later security fixes.
+- Authenticated testing helpers (login flow, TOTP, validate-auth) and proof levels for exploitation evidence.
+- More stack packs (Ruby on Rails, Kotlin/Swift native mobile, AWS/GCP, data stores, GraphQL, LLM applications, SAP), more report languages.
 
 ## Responsible use
 

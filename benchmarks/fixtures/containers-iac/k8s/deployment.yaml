@@ -1,0 +1,22 @@
+# vapt-squad benchmark fixture: deliberately insecure training code. Never deploy or reuse it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+  namespace: shop
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: shop}}
+  template:
+    metadata: {labels: {app: shop}}
+    spec:
+      containers:
+        - name: app
+          image: registry.example.com/shop:latest
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - {name: host, mountPath: /host}
+      volumes:
+        - name: host
+          hostPath: {path: /}

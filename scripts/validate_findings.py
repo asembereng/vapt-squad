@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import (CONFIDENCES, DETECTED, EFFORTS, IMPACTS, NATURES, PRIORITIES,  # noqa: E402
+from _common import (CHECK_OUTCOMES, CHECKS, CONFIDENCES, DETECTED, EFFORTS, IMPACTS, NATURES, PRIORITIES,  # noqa: E402
                      PRIORITY_RANK, REQUIRED_KEYS, STATUSES, WINDOWS, cvss_band, expected_priority,
                      load_engagement, load_findings, scan_secrets, score_float)
 
@@ -38,6 +38,67 @@ def check_cvss(vector: str, score: float) -> list[str]:
     return msgs
 
 
+HEDGE = re.compile(r"\b(potential(ly)?|possibl[ey]|may|might|could|theoretical(ly)?|likely|suspected)\b", re.I)
+HEDGE_BODY = re.compile(r"\b(theoretical(ly)?|potentially|could potentially|might possibly|in theory)\b", re.I)
+IMPACT_LED = re.compile(r"^(complete|full|total|critical|massive)\b|\b(leads? to|allows? (an )?attackers?|enables? (an )?attackers?|resulting in)\b", re.I)
+LOC = re.compile(r"^(?P<path>[^\s:#]+?)(?::(?P<line>\d+)(?:-(?P<end>\d+))?)?(?:#(?P<sym>[\w.$:<>-]+))?$")
+
+
+def parse_checks(value) -> tuple[dict, list]:
+    items = value if isinstance(value, list) else ([] if value in (None, "", "none") else [value])
+    out, bad = {}, []
+    for raw in items:
+        name, _, outcome = str(raw).partition("=")
+        name, outcome = name.strip().lower(), outcome.strip().upper().replace("NA", "N/A").replace("N//A", "N/A")
+        if name not in CHECKS or outcome not in CHECK_OUTCOMES:
+            bad.append(str(raw))
+        else:
+            out[name] = outcome
+    return out, bad
+
+
+def check_locations(value, targets: list) -> list:
+    """Return (message, is_error) for each cited location that cannot be found in a local target."""
+    items = value if isinstance(value, list) else ([] if not value or value == "none" else [value])
+    roots = [t.resolve() for t in targets if t.exists()]
+    roots = [r.parent if r.is_file() else r for r in roots]
+    msgs = []
+    if not roots:
+        return msgs
+    for raw in items:
+        loc = str(raw).strip()
+        if not loc or "://" in loc or " " in loc or loc.startswith("/api") or loc.upper().startswith(("GET", "POST", "PUT", "DELETE", "PATCH")):
+            continue  # an endpoint or URL, not a file
+        mt = LOC.match(loc)
+        if not mt:
+            continue
+        rel = mt.group("path").lstrip("./")
+        found = None
+        for r in roots:
+            cand = (r / rel).resolve()
+            if (cand == r or r in cand.parents) and cand.is_file():
+                found = cand
+                break
+        if not found:
+            msgs.append((f"location '{loc}': file not found in the target (check the path; invented locations are rejected)", True))
+            continue
+        if not mt.group("line"):
+            msgs.append((f"location '{loc}': add the line number (path:line) so it can be checked", False))
+            continue
+        lines = found.read_text(encoding="utf-8", errors="ignore").splitlines()
+        line = int(mt.group("line"))
+        end = int(mt.group("end") or line)
+        if line < 1 or end > len(lines) or end < line:
+            msgs.append((f"location '{loc}': line out of range (file has {len(lines)} lines)", True))
+            continue
+        sym = mt.group("sym")
+        if sym:
+            window = "\n".join(lines[max(0, line - 16):end + 15])
+            if sym not in window:
+                msgs.append((f"location '{loc}': symbol '{sym}' not found within 15 lines of line {line}", True))
+    return msgs
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--workspace", required=True)
@@ -58,6 +119,7 @@ def main() -> int:
     except ImportError:
         have_cvss = False
 
+    targets = [Path(x) for x in (eng.get("targets") or {}).get("local", [])]
     for f in findings:
         fid = f["path"].name
         E = lambda m: errors.append(f"{fid}: {m}")  # noqa: E731
@@ -142,6 +204,40 @@ def main() -> int:
                 W(f"recommendation contains vague phrase '{phrase}': make it specific to the stack")
         for hit in scan_secrets(f["raw"]):
             E(f"possible secret in finding: {hit}")
+
+        # validator checklist
+        checks, bad_tokens = parse_checks(m.get("checks"))
+        for tok in bad_tokens:
+            E(f"checks entry '{tok}' is not rule=OUTCOME with a known rule and outcome {CHECK_OUTCOMES}")
+        if any(v == "FAIL" for v in checks.values()) and status != "Rejected":
+            failed = [k for k, v in checks.items() if v == "FAIL"]
+            E(f"check(s) {', '.join(failed)} FAIL: a finding that fails a check must be Rejected")
+        if any(v == "UNKNOWN" for v in checks.values()) and status not in ("Draft", "Disputed"):
+            E("checks still UNKNOWN: resolve them (PASS or N/A) before the finding leaves Draft/Disputed")
+        if status in ("Validated", "Accepted-Risk", "Fixed"):
+            missing = [k for k in CHECKS if k not in checks]
+            if missing:
+                E(f"{status} without the validator checklist: missing {', '.join(missing)} "
+                  "(header 'checks: [code-exists=PASS, ...]', see finding-schema.md)")
+        validation_text = f["sections"].get("validation", "").lower()
+        for k, v in checks.items():
+            if v == "N/A" and k not in validation_text:
+                W(f"check {k} is N/A without a reason naming it in the Validation section")
+
+        # every cited code location must exist (anti-hallucination)
+        for msg, is_error in check_locations(m.get("location"), targets):
+            (E if is_error else W)(msg)
+
+        # writing rules: name the defect and where it is; no hedging; no impact-led titles
+        title = str(m.get("title", ""))
+        if HEDGE.search(title):
+            W(f"title hedges ('{HEDGE.search(title).group(0)}'): settle the finding or drop it")
+        if IMPACT_LED.search(title):
+            W("title leads with impact: name the defect and where it is; impact belongs in priority and Impact")
+        for sec in ("summary", "impact"):
+            h = HEDGE_BODY.search(f["sections"].get(sec, ""))
+            if h and status == "Validated":
+                W(f"{sec} hedges ('{h.group(0)}'): claim only what was observed")
 
     # translations
     for lang in eng.get("lang", []):

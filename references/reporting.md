@@ -83,6 +83,10 @@ Avoid: "implement proper validation", "follow best practices", "consider using e
 
 ## 6. Language and tone
 
+- **Titles name the defect and where it lives, never the consequence.** "Payroll approval does not refuse the preparer (POST /api/payroll/approve)", not "Full payroll compromise". Keep the endpoint, parameter or handler in the title; impact belongs in priority and the Impact section. `validate_findings.py` warns on hedged or impact-led titles.
+- **No hedging.** "Potential", "possible", "theoretical", "could": a finding that needs a hedge is not settled. Settle it (test it, trace it) or drop it to a doubt ticket.
+- **Claim only what was observed.** What you infer from an observation (what a value points to, what would follow) is not evidence. If the observation is narrower than the claim, make the narrower claim. Overstating a finding is a reporting failure of the same order as missing one.
+- **Test credentials never appear in findings.** Write `$username`, `$password`, `$totp` in steps and captured requests; tokens or data obtained *during* testing are evidence and stay (redacted per the rules of engagement).
 - Plain, factual, calm. No hype, no blame, no named individuals at fault.
 - Distinguish clearly: *observed*, *reproduced*, *inferred*, *not tested*.
 - Every claim about past events states the evidence and its limits.

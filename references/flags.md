@@ -32,7 +32,7 @@ Flags can come from the command line, from a config file (`--config engagement.y
 |---|---|---|
 | `--profile` | `gov-critical`, `gov-finance`, `fintech`, `health`, `ngo-donor`, `enterprise`, `saas`, `web-commerce`, `generic` | suggested by preflight, confirmed by user |
 | `--annex` | e.g. `elections` | none; loads `profiles/annex-<name>.md` on top of the profile |
-| `--stack` | `auto` or list: `django`, `odoo`, `m365-azure`, `flutter-android`, `laravel`, `dotnet`, `node`, `generic-web` | `auto` (detected from files) |
+| `--stack` | `auto` or list: `django`, `odoo`, `m365-azure`, `flutter-android`, `laravel`, `dotnet`, `node`, `go`, `rust`, `java-spring`, `python-web`, `containers-iac`, `wordpress`, `generic-web` | `auto` (detected from files) |
 | `--standards` | list, e.g. `asvs-l3,api-top10,masvs,pci-dss,iso27001,cis` | profile defaults |
 | `--focus` | `authz`, `business-logic`, `crypto`, `mobile`, `infra`, `cloud`, `supply-chain`, `privacy`, `availability` | all relevant to depth |
 | `--exclude` | same values as `--focus` | none |

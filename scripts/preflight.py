@@ -50,7 +50,13 @@ STACK_TOOLS = {
     "laravel": ["composer", "phpstan"],
     "dotnet": ["dotnet"],
     "flutter-android": ["flutter", "jadx", "apktool", "adb"],
-    "generic-web": ["docker", "hadolint", "checkov"],
+    "go": ["go", "gosec", "govulncheck"],
+    "rust": ["cargo", "cargo-audit", "cargo-deny"],
+    "java-spring": ["java", "dependency-check"],
+    "python-web": ["bandit", "pip-audit"],
+    "containers-iac": ["hadolint", "checkov"],
+    "wordpress": ["php", "phpcs"],
+    "generic-web": [],
     "m365-azure": ["az", "pwsh", "prowler"],
 }
 HOSTED_TOOLS = ["nmap", "nuclei", "testssl.sh"]
@@ -96,7 +102,8 @@ def is_url(t: str) -> bool:
 
 
 def iter_files(root: Path, limit: int = 20000):
-    skip = {".git", "node_modules", ".venv", "venv", "__pycache__", "build", "dist", ".dart_tool", "vendor", "bin", "obj"}
+    skip = {".git", "node_modules", ".venv", "venv", "__pycache__", "build", "dist", ".dart_tool", "vendor", "bin", "obj",
+            "target", ".terraform", ".gradle"}
     n = 0
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in skip]
@@ -105,6 +112,12 @@ def iter_files(root: Path, limit: int = 20000):
             n += 1
             if n >= limit:
                 return
+
+
+COMPOSE_FILES = ("docker-compose.yml", "docker-compose.yaml", "compose.yaml", "compose.yml")
+JAVA_SERVER_RX = r"(?i)spring-boot|springframework|jakarta\.|javax\.servlet|io\.quarkus|io\.micronaut|dropwizard|vertx"
+PY_WEB_RX = r"(?im)^\s*[\"']?(fastapi|flask|starlette|litestar|aiohttp|quart|sanic|tornado|falcon|bottle)\b"
+K8S_RX = r"(?m)^apiVersion:\s*\S+[\s\S]{0,400}?^kind:\s*(Deployment|StatefulSet|DaemonSet|Pod|Service|Ingress|Role|ClusterRole|RoleBinding|ClusterRoleBinding|CronJob|Job|NetworkPolicy|Secret|ConfigMap)\b"
 
 
 def detect_stacks(paths: list[Path]) -> tuple[list[str], dict]:
@@ -134,8 +147,25 @@ def detect_stacks(paths: list[Path]) -> tuple[list[str], dict]:
                 mark("node", str(f))
             if low.endswith((".bicep",)) or name == "azure-pipelines.yml" or (low.endswith(".tf") and _contains(f, r"azurerm")):
                 mark("m365-azure", str(f))
-            if name in ("Dockerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yaml", "compose.yml") or low.endswith(".dockerfile"):
-                mark("generic-web", str(f))
+            if name == "go.mod":
+                mark("go", str(f))
+            if name == "Cargo.toml":
+                mark("rust", str(f))
+            if name in ("pom.xml", "build.gradle", "build.gradle.kts") and _contains(f, JAVA_SERVER_RX):
+                mark("java-spring", str(f))
+            if name in ("pyproject.toml", "Pipfile", "setup.py", "setup.cfg") or (low.startswith("requirements") and low.endswith((".txt", ".in"))):
+                if _contains(f, PY_WEB_RX):
+                    mark("python-web", str(f))
+            if (name.startswith("Dockerfile") or low.endswith(".dockerfile") or name in COMPOSE_FILES
+                    or name in ("Chart.yaml", "kustomization.yaml", "kustomization.yml", ".terraform.lock.hcl")
+                    or low.endswith((".tf", ".tofu"))
+                    or (low.endswith((".yaml", ".yml")) and _contains(f, K8S_RX, 20_000))
+                    or (f.parent.name == "workflows" and f.parent.parent.name == ".github" and low.endswith((".yml", ".yaml")))
+                    or name == ".gitlab-ci.yml"):
+                mark("containers-iac", str(f))
+            if name in ("wp-config.php", "wp-config-sample.php", "wp-settings.php") or (name == "style.css" and _contains(f, r"(?m)^\s*Theme Name:", 4000)) \
+                    or (low.endswith(".php") and _contains(f, r"(?m)^\s*\*?\s*Plugin Name:", 4000)):
+                mark("wordpress", str(f))
     if found and "generic-web" not in found:
         found.add("generic-web")
         evidence.setdefault("generic-web", "added by default for web/infra checks")
@@ -157,7 +187,8 @@ def suggest_profile(paths: list[Path], stacks: list[str]) -> tuple[str, dict, st
         if root.is_file():
             root = root.parent
         for f in iter_files(root, limit=6000):
-            if f.suffix.lower() not in {".py", ".md", ".js", ".ts", ".php", ".cs", ".dart", ".xml", ".yml", ".yaml", ".json", ".html"}:
+            if f.suffix.lower() not in {".py", ".md", ".js", ".ts", ".php", ".cs", ".dart", ".xml", ".yml", ".yaml", ".json", ".html",
+                                        ".go", ".rs", ".java", ".kt", ".sql"}:
                 continue
             try:
                 text = (f.name + " " + f.read_text(encoding="utf-8", errors="ignore")[:20000]).lower()
@@ -358,7 +389,7 @@ def main() -> int:
     if "flutter-android" in stacks and "A06" not in roster:
         roster.append("A06")
         notices.append("A06 (mobile) added because a mobile app was detected.")
-    if any(s in stacks for s in ("generic-web", "m365-azure")) and "A07" not in roster:
+    if any(s in stacks for s in ("containers-iac", "m365-azure")) and "A07" not in roster:
         roster.append("A07")
         notices.append("A07 (infrastructure) added because containers/IaC/cloud config were detected.")
     if mode in ("hosted", "hybrid") and "A12" not in roster:

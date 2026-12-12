@@ -17,7 +17,7 @@ ASSETS = SKILL_DIR / "assets"
 PROFILES = ["gov-critical", "gov-finance", "fintech", "health", "ngo-donor",
             "enterprise", "saas", "web-commerce", "generic"]
 STACKS = ["django", "odoo", "m365-azure", "flutter-android", "laravel", "dotnet",
-          "node", "generic-web"]
+          "node", "go", "rust", "java-spring", "python-web", "containers-iac", "wordpress", "generic-web"]
 DEPTHS = ["quick", "standard", "deep", "assurance"]
 
 PRIORITIES = ["Critical-Silent", "Critical", "High", "Medium", "Low", "Info"]
@@ -29,6 +29,23 @@ IMPACTS = ["MI0", "MI1", "MI2", "MI3", "MI4"]
 EFFORTS = ["S", "M", "L"]
 WINDOWS = ["0-7", "0-30", "30-90", "90+", "next-release"]
 DETECTED = ["yes", "no", "partial"]
+
+# Validator checklist (A13 and the second validator). Each rule is recorded in the finding header as
+# `checks: [rule=OUTCOME, ...]` with OUTCOME one of PASS, FAIL, UNKNOWN, N/A. See references/finding-schema.md.
+CHECKS = {
+    "code-exists": "every cited file, line and symbol exists in the target as quoted",
+    "attacker-controls-input": "the untrusted entry point is cited (or the flaw is intrinsic: secret, broken crypto, config)",
+    "reachable-in-production": "the path is live in the deployed configuration, not test, mock or debug-only code",
+    "no-effective-mitigation": "controls on the path were checked and do not stop it",
+    "not-hypothetical-misuse": "the flaw is in this code, not in an imagined misuse by a caller",
+    "reproducible": "the steps reproduce it (races count if an attacker can automate retries)",
+    "real-consequence": "someone ends up able to read, change or deny something they should not",
+    "severity-justified": "each band above Low rests on a fact cited in the evidence",
+    "not-duplicate": "not a restatement of another finding at the same location and control",
+    "claims-match-evidence": "title, impact and severity claim no more than was observed",
+}
+CHECK_OUTCOMES = ["PASS", "FAIL", "UNKNOWN", "N/A"]
+
 
 MI_BAND = {"MI4": "Critical", "MI3": "High", "MI2": "Medium", "MI1": "Low", "MI0": "Info"}
 
@@ -217,3 +234,53 @@ def crosswalk(cwe_field) -> dict:
                 if v not in out[k]:
                     out[k].append(v)
     return out
+
+
+OPEN_FINDING = {"Draft", "Disputed"}
+CLOSED_DOUBT = re.compile(r"closed|answered|resolved|done|fermé|résolu", re.I)
+
+
+def assessment_state(ws: Path) -> dict:
+    """Completeness of an engagement: coverage, open doubts, unvalidated findings, kill switch.
+
+    An incomplete assessment is not a clean result: gate.py and status.py both report it.
+    """
+    base = ws / "assessment"
+    coverage = {"total": 0, "Tested": 0, "Gap": 0, "N/A": 0, "Blank": 0}
+    mpath = base / "coverage-matrix.md"
+    if mpath.exists():
+        for line in mpath.read_text(encoding="utf-8").splitlines():
+            if not line.startswith("| C-"):
+                continue
+            cells = [c.strip() for c in line.strip().strip("|").split("|")] + [""] * 6
+            st = {"tested": "Tested", "gap": "Gap", "n/a": "N/A", "na": "N/A"}.get(cells[3].lower().strip("* "), "Blank")
+            coverage["total"] += 1
+            coverage[st] += 1
+    open_doubts = []
+    dpath = base / "doubts.md"
+    if dpath.exists():
+        for line in dpath.read_text(encoding="utf-8").splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if line.startswith("|") and len(cells) >= 7 and re.match(r"^D-?\d+", cells[0]) and not CLOSED_DOUBT.search(cells[6]):
+                open_doubts.append(cells[0])
+    findings = load_findings(ws)
+    unvalidated = [f["meta"].get("id") for f in findings if f["meta"].get("status") in OPEN_FINDING]
+    reasons = []
+    if not mpath.exists():
+        reasons.append("no coverage matrix")
+    elif coverage["Blank"]:
+        reasons.append(f"{coverage['Blank']} coverage item(s) not yet decided")
+    if open_doubts:
+        reasons.append(f"{len(open_doubts)} open doubt ticket(s): {', '.join(open_doubts[:8])}")
+    if unvalidated:
+        reasons.append(f"{len(unvalidated)} finding(s) not yet validated: {', '.join(unvalidated[:8])}")
+    if (base / "KILL").exists():
+        reasons.append("kill switch active: the run was stopped")
+    by_priority, by_status = {}, {}
+    for f in findings:
+        by_priority[f["meta"].get("priority", "?")] = by_priority.get(f["meta"].get("priority", "?"), 0) + 1
+        by_status[f["meta"].get("status", "?")] = by_status.get(f["meta"].get("status", "?"), 0) + 1
+    return {"complete": not reasons, "incomplete_reasons": reasons, "coverage": coverage,
+            "open_doubts": open_doubts, "unvalidated_findings": unvalidated,
+            "findings": {"total": len(findings), "by_priority": by_priority, "by_status": by_status},
+            "kill_switch": (base / "KILL").exists()}
