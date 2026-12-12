@@ -1,0 +1,45 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  id-token: write   # npm provenance
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20", registry-url: "https://registry.npmjs.org" }
+      - name: Test
+        run: |
+          pip install python-docx openpyxl cvss jsonschema pyyaml bandit
+          python -m unittest discover -s tests
+      - name: Check versions match the tag
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          test "$(node -p "require('./package.json').version")" = "$TAG"
+          grep -q "version: \"$TAG\"" SKILL.md
+      - name: Build .skill package
+        run: |
+          mkdir -p dist/vapt-squad
+          cp -R SKILL.md README.md LICENSE CHANGELOG.md references scripts assets schemas dist/vapt-squad/
+          find dist -name __pycache__ -prune -exec rm -rf {} +
+          (cd dist && zip -qr vapt-squad.skill vapt-squad && zip -qr "vapt-squad-${GITHUB_REF_NAME}.zip" vapt-squad)
+          (cd dist && sha256sum vapt-squad.skill "vapt-squad-${GITHUB_REF_NAME}.zip" > SHA256SUMS)
+      - name: GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/vapt-squad.skill
+            dist/vapt-squad-${{ github.ref_name }}.zip
+            dist/SHA256SUMS
+          generate_release_notes: true
+      - name: Publish to npm (only if NPM_TOKEN is set)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NODE_AUTH_TOKEN" ]; then npm publish --provenance --access public; else echo "NPM_TOKEN not set: skipping npm publish"; fi

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the executive and technical reports (and the retest plan) in every requested language.
 
-  python scripts/render_report.py --workspace <dir> [--format md,docx,pdf] [--brand 2mcorp|client|neutral]
+  python scripts/render_report.py --workspace <dir> [--format md,docx,pdf] [--brand neutral|noir-gold|client|<file.json>]
 
 Reads the A00 narratives assessment/final/{exec,technical}.<lang>.md, fills the
 {{PLACEHOLDERS}} from findings, coverage and engagement data, and writes
@@ -85,10 +85,20 @@ PRIO_FR = {"Critical-Silent": "Critique – Silencieuse", "Critical": "Critique"
            "Low": "Faible", "Info": "Information"}
 STATUS_FR = {"Draft": "Brouillon", "Validated": "Validé", "Disputed": "Contesté", "Rejected": "Rejeté",
              "Accepted-Risk": "Risque accepté", "Fixed": "Corrigé"}
-BRANDS = {
-    "2mcorp": {"primary": "0D0D0D", "accent": "C9A227", "font": "Avenir", "fallback": "Arial", "by": "2M Corp"},
-    "neutral": {"primary": "222222", "accent": "777777", "font": "Calibri", "fallback": "Arial", "by": ""},
-}
+BRAND_DIR = Path(__file__).resolve().parent.parent / "assets" / "brands"
+
+
+def load_brand(name: str, ws: Path) -> dict:
+    """neutral | noir-gold | client (assessment/final/brand.json) | path to a brand JSON file."""
+    cand = [ws / "assessment" / "final" / "brand.json"] if name == "client" else [Path(name), BRAND_DIR / f"{name}.json"]
+    for p in cand:
+        if p.suffix == ".json" and p.exists():
+            b = json.loads(p.read_text(encoding="utf-8"))
+            break
+    else:
+        b = json.loads((BRAND_DIR / "neutral.json").read_text(encoding="utf-8"))
+    return {"primary": str(b.get("primary", "#222222")).lstrip("#"), "accent": str(b.get("accent", "#777777")).lstrip("#"),
+            "font": b.get("font", "Calibri"), "fallback": b.get("fallback", "Arial"), "by": b.get("by", "")}
 CLOSED = {"Fixed", "Accepted-Risk", "Rejected"}
 
 
@@ -124,7 +134,7 @@ def table(headers, rows):
     return "\n".join(out)
 
 
-def build_placeholders(ws: Path, eng: dict, findings: list[dict], lang: str) -> dict:
+def build_placeholders(ws: Path, eng: dict, findings: list[dict], lang: str, brand_by: str = "") -> dict:
     t = L[lang]
     sep = " :" if lang == "fr" else ":"
     title_of = lambda f: localized(ws, f, lang)[0]  # noqa: E731
@@ -139,7 +149,7 @@ def build_placeholders(ws: Path, eng: dict, findings: list[dict], lang: str) -> 
         [t["depth"], eng["depth"]], [t["mode"], eng["mode"]],
         [t["engine"], f"{eng['engine']} — {models}"], [t["validation"], eng["validation"]],
         [t["standards"], ", ".join(eng.get("standards", []))], [t["date"], eng.get("created_utc", "")[:10]],
-    ] + ([[t["prepared"], BRANDS.get(eng.get("brand"), {}).get("by", "")]] if eng.get("brand") == "2mcorp" else []))
+    ] + ([[t["prepared"], brand_by]] if brand_by else []))
 
     # stats
     rows = []
@@ -306,7 +316,8 @@ def md_to_docx(md: str, path: Path, brand: dict, classification: str, title: str
         h.font.color.rgb = primary if i != 2 else accent
         h.font.bold = True
     sec = doc.sections[0]
-    for part, text in [(sec.header, classification), (sec.footer, f"{brand.get('by') or ''}   ·   {classification}")]:
+    footer = f"{brand['by']}   ·   {classification}" if brand.get("by") else classification
+    for part, text in [(sec.header, classification), (sec.footer, footer)]:
         p = part.paragraphs[0]
         p.text = text
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -440,14 +451,7 @@ def main() -> int:
     eng = load_engagement(ws)
     formats = [x.strip() for x in (a.format or ",".join(eng.get("format", ["md"]))).split(",") if x.strip()]
     langs = [x.strip() for x in (a.lang or ",".join(eng.get("lang", ["en"]))).split(",") if x.strip()]
-    brand_name = a.brand or eng.get("brand", "2mcorp")
-    brand = dict(BRANDS.get(brand_name, BRANDS["neutral"]))
-    if brand_name == "client":
-        bj = ws / "assessment" / "final" / "brand.json"
-        if bj.exists():
-            b = json.loads(bj.read_text(encoding="utf-8"))
-            brand.update({"primary": b.get("primary", "#222222").lstrip("#"), "accent": b.get("accent", "#777777").lstrip("#"),
-                          "font": b.get("font", "Calibri"), "by": b.get("by", "")})
+    brand = load_brand(a.brand or eng.get("brand", "neutral"), ws)
     findings = [f for f in sort_findings(load_findings(ws)) if f["meta"].get("status") != "Rejected"]
     if not (ws / "assessment" / "final" / "coverage-summary.json").exists():
         subprocess.run([sys.executable, str(Path(__file__).parent / "coverage_check.py"), "--workspace", str(ws),
@@ -463,7 +467,7 @@ def main() -> int:
         if lang not in L:
             print(f"Skipping unsupported language '{lang}'")
             continue
-        ph = build_placeholders(ws, eng, findings, lang)
+        ph = build_placeholders(ws, eng, findings, lang, brand.get("by", ""))
         for kind in reports:
             narr = final / f"{kind}.{lang}.md"
             if not narr.exists():

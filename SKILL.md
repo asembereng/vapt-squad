@@ -1,10 +1,10 @@
 ---
 name: vapt-squad
 description: Run an independent, multi-agent vulnerability assessment and penetration test (VAPT) of a software system, with a project-manager agent coordinating specialist agents (web/API, code review, crypto, mobile, cloud, data integrity, privacy, supply chain) and an independent validator, producing detailed reports with stack-specific recommendations in English and/or French. Use this skill whenever the user asks for a security assessment, pentest, VAPT, security review, audit of code or infrastructure, pre-release or go-live security check, retest of earlier findings, or wants to know whether a system is safe to deploy, for any client or sector (government, fintech/payments, health, NGO/donor, ERP/enterprise, SaaS, e-commerce), even if they do not say "VAPT" or "multi-agent". Works in Claude Code, Codex, Gemini CLI, OpenCode and other Agent Skills tools.
-license: Proprietary – 2M Corp
+license: MIT
 metadata:
-  version: "1.1.0"
-  author: 2M Corp
+  version: "1.2.0"
+  author: Asembereng
   languages: [en, fr]
 ---
 
@@ -120,7 +120,7 @@ A00 writes the narrative sections into `assessment/final/exec.<lang>.md` and `te
 
 ```bash
 python scripts/build_register.py --workspace <ws>                 # register.csv (+ .xlsx)
-python scripts/render_report.py  --workspace <ws> --format md,docx --brand 2mcorp
+python scripts/render_report.py  --workspace <ws> --format md,docx --brand neutral
 python scripts/export_findings.py --workspace <ws>                # findings.json (schema-checked) + findings.sarif
 ```
 

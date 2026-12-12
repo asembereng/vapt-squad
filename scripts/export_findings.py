@@ -91,7 +91,7 @@ def to_sarif(records: list[dict], eng: dict, root: str) -> dict:
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0",
         "runs": [{
             "tool": {"driver": {"name": "vapt-squad", "informationUri": "https://github.com/asembereng/vapt-squad",
-                                "version": "1.1.0", "rules": rules}},
+                                "version": "1.2.0", "rules": rules}},
             "results": results,
             "properties": {"profile": eng.get("profile"), "depth": eng.get("depth"), "mode": eng.get("mode")},
         }],

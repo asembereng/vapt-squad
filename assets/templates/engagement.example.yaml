@@ -14,5 +14,5 @@ model: claude
 cross_model: [codex, gemini]
 validation: two-key
 lang: [en, fr]
-brand: 2mcorp
+brand: neutral
 format: [md, docx, xlsx]

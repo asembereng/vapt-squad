@@ -422,6 +422,33 @@ class TestGitFeatures(Base):
         self.assertEqual(len(wt.strip().splitlines()), 1, "temporary worktree left behind")
 
 
+@unittest.skipUnless(shutil.which("node"), "node not installed")
+class TestInstaller(unittest.TestCase):
+    def test_install_uninstall(self):
+        home = Path(tempfile.mkdtemp(prefix="vapt-home-"))
+        try:
+            (home / ".claude").mkdir()
+            env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home)}
+            cli = str(ROOT / "bin" / "vapt-squad.js")
+            p = subprocess.run(["node", cli, "install"], env=env, capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            skill = home / ".claude" / "skills" / "vapt-squad"
+            self.assertTrue((skill / "SKILL.md").exists())
+            self.assertTrue((skill / "scripts" / "guardlib.py").exists())
+            self.assertFalse((skill / "tests").exists())
+            self.assertTrue((home / ".agents" / "skills" / "vapt-squad" / "SKILL.md").exists())
+            p = subprocess.run(["node", cli, "uninstall"], env=env, capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0)
+            self.assertFalse(skill.exists())
+        finally:
+            shutil.rmtree(home, ignore_errors=True)
+
+    def test_versions_agree(self):
+        pkg = json.loads((ROOT / "package.json").read_text())
+        self.assertIn(f'version: "{pkg["version"]}"', (ROOT / "SKILL.md").read_text())
+        self.assertIn(f"## [{pkg['version']}]", (ROOT / "CHANGELOG.md").read_text())
+
+
 class TestPureFunctions(unittest.TestCase):
     def test_priority_rules(self):
         self.assertEqual(expected_priority(7.1, "MI4"), "Critical")

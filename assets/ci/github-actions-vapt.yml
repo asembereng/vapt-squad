@@ -1,7 +1,7 @@
 # vapt-squad pull-request security review (diff mode) for GitHub Actions.
 # Copy to .github/workflows/vapt-squad.yml in the repository to protect.
-# Secrets needed: ANTHROPIC_API_KEY (or switch to Codex/Gemini below), VAPT_SQUAD_TOKEN (read access
-# to the private vapt-squad repo). Check the CLI flags against your CLI version before relying on it.
+# Secret needed: ANTHROPIC_API_KEY (or switch to Codex/Gemini below). Pin the skill to a release tag
+# for reproducible reviews. Check the CLI flags against your CLI version before relying on it.
 name: vapt-squad security review
 on:
   pull_request:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: asembereng/vapt-squad
-          token: ${{ secrets.VAPT_SQUAD_TOKEN }}
+          ref: v1.2.0
           path: .claude/skills/vapt-squad
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }

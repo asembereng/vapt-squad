@@ -218,7 +218,7 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--report")
     ap.add_argument("--format")
-    ap.add_argument("--brand", choices=["2mcorp", "client", "neutral"])
+    ap.add_argument("--brand", help="neutral (default), noir-gold, client, or a path to a brand JSON file")
     ap.add_argument("--lang")
     ap.add_argument("--out", default="assessment", help="assessment folder to write into")
     a = ap.parse_args()
@@ -392,7 +392,7 @@ def main() -> int:
         "dry_run": bool(get("dry_run")), "resume": bool(get("resume")),
         "report": split_list(get("report")) or ["exec", "technical", "register", "roadmap", "compliance", "retest"],
         "format": split_list(get("format")) or ["md", "docx", "xlsx"],
-        "brand": get("brand") or "2mcorp", "lang": langs,
+        "brand": get("brand") or "neutral", "lang": langs,
         "tools": {k: (v or None) for k, v in tools.items()},
         "checks": {"stop": [list(s) for s in stops], "warn": [list(w) for w in warns], "notice": notices},
     }

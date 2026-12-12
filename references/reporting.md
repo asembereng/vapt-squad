@@ -91,9 +91,12 @@ Avoid: "implement proper validation", "follow best practices", "consider using e
 ## 7. Branding and formats
 
 `--brand`:
-- `2mcorp`: black (#0D0D0D) and white with a gold accent, clean sans-serif (Avenir, falling back to Helvetica/Arial), "Prepared by 2M Corp" footer, classification line on every page.
-- `client`: colours and logo from `assessment/final/brand.json` (`{"primary": "#hex", "accent": "#hex", "font": "Name", "logo": "path"}`).
-- `neutral`: black and grey, no logo.
+- `neutral` (default): black and grey.
+- `noir-gold`: near-black (#0D0D0D) and white with a gold accent, clean sans-serif (Avenir, falling back to Arial).
+- `client`: colours from `assessment/final/brand.json`.
+- any brand file: `--brand path/to/brand.json` with `primary`, `accent`, `font`, `fallback` and `by` (the "Prepared by" name). See `assets/brands/README.md`.
+
+Every report carries a classification line on every page.
 
 Every document carries a classification line ("CONFIDENTIAL – Client name – Restricted distribution"), version, date and the list of people it may be shared with.
 

@@ -5,7 +5,7 @@ Run before relying on the skill for a new kind of system, after major changes to
 ## Targets
 - Deliberately vulnerable apps with published vulnerability lists: OWASP Juice Shop, OWASP crAPI (APIs), DVWA, OWASP NodeGoat, vulnerable Django/Flask training apps.
 - Public AI-pentest benchmark suites (for example XBOW's validation benchmarks) where their licences allow.
-- **Seeded copies of our own systems**: plant known flaws (maker-checker bypass, IDOR, injected SQL, missing MFA, leaked secret) in a branch of a real 2M Corp codebase. This tests what clients care about: business-logic flaws in our stacks.
+- **Seeded copies of your own systems**: plant known flaws (maker-checker bypass, IDOR, injected SQL, missing MFA, leaked secret) in a branch of one of your real codebases. This tests what clients care about: business-logic flaws in the stacks you actually build.
 
 Always local; these apps are dangerous on a network.
 

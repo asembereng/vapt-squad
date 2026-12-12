@@ -71,7 +71,7 @@ Flags can come from the command line, from a config file (`--config engagement.y
 |---|---|---|
 | `--report` | `exec`, `technical`, `register`, `roadmap`, `compliance`, `retest` | all |
 | `--format` | `md`, `docx`, `pdf`, `xlsx` | `md,docx,xlsx` |
-| `--brand` | `2mcorp`, `client`, `neutral` | `2mcorp` |
+| `--brand` | `neutral`, `noir-gold`, `client`, or a path to a brand JSON file (`assets/brands/README.md`) | `neutral` |
 | `--lang` | `en`, `fr`, `en,fr` | `en` |
 
 ## 2. Depth levels and team roster
