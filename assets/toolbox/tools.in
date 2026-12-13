@@ -1,0 +1,4 @@
+semgrep
+bandit[toml]
+pip-audit
+cvss

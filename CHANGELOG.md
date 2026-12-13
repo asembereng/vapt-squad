@@ -2,6 +2,28 @@
 
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] – 2026-12-13
+
+### Added
+- **You choose how a run is isolated: `--sandbox ask | none | toolbox`** (`lab` and `sealed` are designed for 1.6 and 1.7). Preflight checks the machine (container runtime, architecture, memory, disk, image), recommends an option from **who wrote the code** (client or third-party code → the most isolated option available), and returns W16 with a plain explanation that the agent shows the person before rerunning with their choice. Nothing is downloaded or started without agreement. The choice, the recommendation and the reason are stored in `engagement.json` and shown by `status.py`.
+- **Toolbox image** (`assets/toolbox/Dockerfile`, `scripts/toolbox.py doctor | pull | build | run | shell`): Semgrep, Bandit, pip-audit, Checkov, gitleaks, Trivy, OSV-Scanner, hadolint, gosec, govulncheck, cargo-audit, npm, Composer, PHP_CodeSniffer + WordPress standards, for amd64 and arm64. Every base image pinned by digest, Python tools installed from hashed pins, PHP tools from a lock file. Every run: target read-only, only `assessment/` writable, your own user ID, read-only root filesystem, no capabilities, `no-new-privileges`, default seccomp, process limit, no home folder, credentials or Docker socket; optional `--offline`. `toolbox.py run` applies the scope gate, the evidence chain and the injection tripwire.
+- **Release workflow for the image** (`.github/workflows/toolbox.yml`): vulnerability gate (fixable critical), smoke test of every tool, SBOM, provenance, keyless cosign signature; weekly security rebuild. `toolbox.py pull` verifies the signature with cosign and removes an image that fails.
+- `toolbox.py update-db` fetches Trivy's vulnerability database (about 150 MB) into the cache volume with retries, for slow or unstable connections; `sandbox_offline: true` then runs scans with no network in the container.
+- When the host has no `cvss` package, `validate_findings.py` computes CVSS 4.0 scores in the toolbox instead of checking format only.
+- `govulncheck` falls back to module mode when the code does not type-check; Trivy failures now give their reason in `scans/index.md`.
+- Behaviour eval `sandbox-choice-is-the-persons`.
+- `references/sandbox.md`; design and threat model in `docs/design/toolbox-and-labs.md`.
+
+### Tested
+- Image built on arm64 (1.8 GB on disk). Every tool runs in it; scans of the Go, Django, Laravel, WordPress, Rust and containers sample apps ran inside the toolbox. Verified inside the container: target and root filesystem read-only, only `assessment/` writable, no capabilities, `no-new-privileges`, seccomp filtering on, no home folder, Docker socket or AI keys, your own user ID, evidence chain intact.
+
+### Changed (security)
+- **Build steps are off without a container.** CodeQL builds of compiled languages and `dotnet list package` (an MSBuild restore) execute the target's own code, so in `--sandbox none` they are skipped and recorded as coverage gaps unless `--allow-builds` (warning W18). In the toolbox they run on a scratch copy inside the container.
+- **Readers are hardened**: Go tools with `GOTOOLCHAIN=local` and cgo off; pip-audit audits requirement files without installing them (`--disable-pip --no-deps`); `composer audit --no-plugins --no-scripts`; npm audit always uses the public registry, so a project `.npmrc` cannot redirect the dependency list; Checkov never downloads external modules and is skipped without a container when the target's config loads external Python checks.
+- `run_scanners.py` lists scanner settings found in the target (suppression and ignore files) so reviewers check them instead of trusting them.
+- **Unattended runs fall back to the safer option**: toolbox when a ready image exists, otherwise no container with build steps off; the gate comment says when coverage was reduced. The CI template pulls the toolbox.
+- New preflight rules: S11 (sandbox choice that cannot run here), W16 (choice not made), W17 (image missing), W18 (builds without a container), W19 (no container for client or third-party code).
+
 ## [1.4.3] – 2026-12-12
 
 ### Added

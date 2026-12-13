@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import authlib  # noqa: E402
 import guardlib  # noqa: E402
+import sandboxlib  # noqa: E402
 from _common import DEPTHS, PROFILES, STACKS  # noqa: E402
 
 PROFILE_DEFAULTS = {
@@ -255,6 +256,11 @@ def main() -> int:
     ap.add_argument("--format")
     ap.add_argument("--brand", help="neutral (default), noir-gold, client, or a path to a brand JSON file")
     ap.add_argument("--lang")
+    ap.add_argument("--sandbox", choices=list(sandboxlib.MODES),
+                    help="how the run is isolated: ask (default: explain options and let the person choose), none, toolbox, lab, sealed")
+    ap.add_argument("--allow-builds", action="store_true",
+                    help="allow steps that execute the target's own code (installs, builds, CodeQL builds) even without a container")
+    ap.add_argument("--unattended", action="store_true", help="no person is present to choose (also detected from CI variables)")
     ap.add_argument("--out", default="assessment", help="assessment folder to write into")
     a = ap.parse_args()
 
@@ -399,6 +405,23 @@ def main() -> int:
     if depth == "assurance" and validation == "two-key":
         warns.append(("W7", "Assurance depth with two-key validation.", "Assurance normally uses --validation strict."))
 
+    # --- sandbox (how the run is isolated: the person's choice)
+    ab = get("allow_builds")
+    sandbox = sandboxlib.assess(
+        owner, local_paths, requested=str(get("sandbox", "ask")),
+        allow_builds=bool(ab) if ab not in (None, "") else None,
+        unattended=sandboxlib.is_unattended(bool(get("unattended"))),
+        pull_allowed=bool(cfg.get("sandbox_pull")), variant=str(cfg.get("sandbox_variant", "slim")),
+        probe=os.environ.get("VAPT_SANDBOX_PROBE", "1") != "0", offline=bool(cfg.get("sandbox_offline")))
+    stops += [tuple(x) for x in sandbox["stop"]]
+    warns += [tuple(x) for x in sandbox["warn"]]
+    if sandbox["decision"]:
+        notices.append(sandbox["decision"])
+    in_toolbox = sandbox["mode"] in sandboxlib.CONTAINER_MODES
+    if not sandbox["allow_builds"]:
+        notices.append("Build steps are off: package installs, Gradle/Maven/MSBuild and CodeQL builds of compiled code are skipped "
+                       "and recorded as coverage gaps (allow them with --allow-builds, or run in the toolbox).")
+
     # --- tools
     tools = {}
     needed = list(CORE_TOOLS)
@@ -406,8 +429,9 @@ def main() -> int:
         needed += STACK_TOOLS.get(s, [])
     if mode in ("hosted", "hybrid"):
         needed += HOSTED_TOOLS
+    box = sandboxlib.TOOLBOX_TOOLS.get(sandbox["variant"], set()) if in_toolbox else set()
     for t in dict.fromkeys(needed):
-        tools[t] = tool_available(t)
+        tools[t] = ("toolbox" if t in box else None) or tool_available(t)
     missing = [t for t, p in tools.items() if not p]
     if missing:
         warns.append(("W6", f"Security tools missing: {', '.join(missing)}.",
@@ -456,6 +480,7 @@ def main() -> int:
         "format": split_list(get("format")) or ["md", "docx", "xlsx"],
         "brand": get("brand") or "neutral", "lang": langs,
         "tools": {k: (v or None) for k, v in tools.items()},
+        "sandbox": sandbox,
         "checks": {"stop": [list(s) for s in stops], "warn": [list(w) for w in warns], "notice": notices},
     }
 
@@ -477,6 +502,15 @@ def main() -> int:
     lines += ["", "## STOP", ""] + ([f"- **{c}** {m} → {fix}" for c, m, fix in stops] or ["- none"])
     lines += ["", "## WARN (needs confirmation)", ""] + ([f"- **{c}** {m} → {fix}" for c, m, fix in warns] or ["- none"])
     lines += ["", "## NOTICE", ""] + [f"- {n}" for n in notices]
+    sb = sandbox
+    lines += ["", "## Sandbox", "",
+              f"Mode: **{sb['mode']}** (requested {sb['requested']}; recommended {sb['recommended']}; ideal for this code {sb['ideal']}) · "
+              f"build steps {'allowed' if sb['allow_builds'] else 'off'} · image `{sb['image']['ref']}` "
+              f"{'present' if sb['image']['present'] else 'not downloaded'}", "",
+              "| Option | Available | Note |", "|---|---|---|"] + \
+             [f"| {o['mode']} | {'yes' if o['available'] else 'no'} | {o['reason']} |" for o in sb["options"]]
+    if sb["mode"] == "ask":
+        lines += ["", "### Show this to the person, then rerun preflight with --sandbox <choice>", "", sandboxlib.choice_text(sb)]
     lines += ["", "## Tools", "", "| Tool | Found |", "|---|---|"] + [f"| {t} | {p or 'MISSING'} |" for t, p in tools.items()]
     (out / "preflight-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 

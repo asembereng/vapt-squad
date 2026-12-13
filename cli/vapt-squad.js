@@ -148,6 +148,9 @@ function doctor() {
     const missing = list.filter((t) => !has(t));
     missing.length ? console.log(`  · ${stack}: missing ${missing.join(', ')} (only needed if you assess ${stack} code)`) : ok(`${stack} tools: ${list.join(', ')}`);
   }
+  const rt = ['docker', 'podman', 'nerdctl'].find((t) => has(t) && spawnSync(t, ['info'], { stdio: 'ignore', timeout: 20000 }).status === 0);
+  rt ? ok(`container runtime: ${rt} (the optional toolbox image can replace the scanners above: python scripts/toolbox.py doctor)`)
+     : console.log('  · no working Docker/Podman: fine, the toolbox is optional (--sandbox none uses the tools above)');
   for (const [k, ag] of Object.entries(AGENTS)) {
     if (ag.user && fs.existsSync(path.join(ag.user, NAME, 'SKILL.md'))) ok(`installed for ${ag.name}: ${path.join(ag.user, NAME)}`);
   }

@@ -63,6 +63,11 @@ def main() -> int:
         lines += ["", "**The assessment is incomplete, so this is not a clean result:**"] + \
                  [f"- {r}" for r in state["incomplete_reasons"]] + \
                  [f"", f"Gate setting for incomplete runs: `{on_incomplete}`."]
+    sb = eng.get("sandbox") or {}
+    if sb.get("mode") == "none" and sb.get("unattended"):
+        lines += ["", "⚠️ This run used no container, so scanners missing on the runner and build steps that execute the "
+                  "code were skipped (coverage gaps). Install Docker or Podman on the runner and pull the vapt-squad toolbox "
+                  "image for full coverage."]
     out = Path(a.comment) if a.comment else ws / "assessment" / "final" / "pr-comment.md"
     if not out.is_absolute():
         out = ws / "assessment" / out

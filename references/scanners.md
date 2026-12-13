@@ -10,6 +10,10 @@ Raw output goes to `assessment/scans/` (SARIF where possible) with `index.md` an
 
 Scanner hits are **leads, not findings**. An agent turns a hit into a finding only after confirming it (reachable code path, real data flow, exploitable in this configuration). Record false positives you rejected in the agent report, briefly, so A13 can spot-check them. Do not treat a clean scan as evidence that code is safe.
 
+## Where the scanners run
+
+`run_scanners.py` follows the engagement's sandbox mode (`references/sandbox.md`): in `toolbox` every tool runs in the container and tools missing from the image are coverage gaps; in `none` the tools installed here run, with steps that execute the target's own code skipped unless `--allow-builds` was given (status `skipped`, a coverage gap). Readers are hardened in both modes. `scans/index.md` records the mode, whether build steps ran, and any scanner settings found in the target (suppression files, ignore lists): review those, because a repository can hide its own results.
+
 ## CodeQL
 Used for Python, JavaScript/TypeScript, C#, Java/Kotlin, Go and Rust with the `security-extended` suites. Interpreted languages and Rust use `--build-mode=none`. For C#, Java/Kotlin and Go the script tries `autobuild`; if the build fails, record a gap: an analysis without a real build misses data flows, so do not accept `build-mode=none` silently for C# or Java.
 

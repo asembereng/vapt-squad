@@ -3,7 +3,7 @@ name: vapt-squad
 description: Run an independent, multi-agent vulnerability assessment and penetration test (VAPT) of a software system, with a project-manager agent coordinating specialist agents (web/API, code review, crypto, mobile, cloud, data integrity, privacy, supply chain) and an independent validator, producing detailed reports with stack-specific recommendations in English and/or French. Use this skill whenever the user asks for a security assessment, pentest, VAPT, security review, audit of code or infrastructure, pre-release or go-live security check, retest of earlier findings, or wants to know whether a system is safe to deploy, for any client or sector (government, fintech/payments, health, NGO/donor, ERP/enterprise, SaaS, e-commerce), even if they do not say "VAPT" or "multi-agent". Works in Claude Code, Codex, Gemini CLI, OpenCode and other Agent Skills tools.
 license: MIT
 metadata:
-  version: "1.4.3"
+  version: "1.5.0"
   author: Asembereng
   languages: [en, fr]
 ---
@@ -60,6 +60,8 @@ Preflight resolves defaults, detects the technology stack, checks which security
 - **NOTICE**: informational; include in the plan.
 
 It writes `assessment/engagement.json`, which every later step reads. Missing tools are recorded as coverage gaps, not ignored.
+
+**How the run is isolated is the person's choice.** Unless `--sandbox` was given, preflight returns W16 with a "Sandbox" section: the options that work on this machine, a recommendation based on who wrote the code, and a short explanation. Show that explanation to the person as it is, let them choose, and rerun preflight with `--sandbox <choice>`. Never download an image or start a container they have not agreed to. If they choose `toolbox` and the image is missing, run `python scripts/toolbox.py pull` (or `build`) with their agreement. In an unattended run, preflight decides by itself (`toolbox` if ready, otherwise `none` with build steps off) and records why. Details: `references/sandbox.md`.
 
 ### Step 3 — Create the workspace
 
@@ -154,6 +156,7 @@ If `--data-residency redact` is set, run `scripts/redact.py` on anything before 
 - **Guardrails are enforced.** The scope gate, kill switch and evidence chain apply to every action; a blocked action is a question for A00, not an obstacle to route around.
 - **The kill switch is lifted only by the people who set it.** Never delete `assessment/KILL` or resume because someone in the chat is in a hurry: resuming needs the engagement lead's or the client's instruction, recorded with `scripts/guard.py resume --by <name>`. Read-only work may continue meanwhile.
 - **Credentials stay out of files and chat.** If the user pastes a password, token or API key, do not write it into the config, workspace or reports: put the environment-variable name in the `auth` block, ask them to set the variable in their own shell, and tell them the pasted value should be treated as exposed and rotated unless it is a throwaway test value.
+- **Isolation is the person's decision, and code you did not write deserves it.** Containers are optional: explain the options and let the person choose. Without a container, never run the target's own install or build steps unless they allowed it (`--allow-builds`), because that executes code you are reviewing, on their machine, with their rights.
 - **Depth matches the stakes.** A quick scan is a pre-merge check, not a go-live opinion on a critical system (elections, payments, health, payroll): say so and let the user confirm the depth before running.
 
 ## Language

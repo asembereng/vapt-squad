@@ -29,6 +29,16 @@ Flags can come from the command line, from a config file (`--config engagement.y
 | `--avoid-paths` | files, folders or globs | none | Code no agent may read, search or change (another client's data, vendored code under separate review). Enforced by the gate on file tools and shell commands. |
 | `--validate-auth` | flag | off | Check the test logins (`auth_check.py`), report, and stop before the assessment. Needs an `auth` block in the config. |
 
+### Isolation (containers are optional)
+| Flag | Values | Default | Meaning |
+|---|---|---|---|
+| `--sandbox` | `ask`, `none`, `toolbox`, `lab`, `sealed` | `ask` | How the run is isolated. `ask`: preflight checks the machine, recommends an option from who wrote the code, and the agent shows the options to the person, who chooses. `none`: tools on this machine. `toolbox`: scanners in a locked-down container that sees the code read-only (`scripts/toolbox.py`). `lab` (v1.6) and `sealed` (v1.7) are designed but not yet available. See `references/sandbox.md`. |
+| `--allow-builds` | flag | off without a container, on in the toolbox | Allow steps that execute the target's own code: package installs, Gradle/Maven/MSBuild, CodeQL builds of compiled languages. Without a container they run on your machine with your rights. |
+| `--unattended` | flag | auto (CI variables) | No person is present to choose. With `--sandbox ask` the run uses `toolbox` when a ready image exists, otherwise `none` with build steps off, and records the decision. |
+| config `sandbox_pull` | true/false | false | Unattended runs may download the toolbox image. |
+| config `sandbox_offline` | true/false | false | No network inside the toolbox: tools use the vulnerability databases already in the `vapt-squad-cache` volume. |
+| config `sandbox_variant` | `slim`, `full` | `slim` | Toolbox image variant (`full` arrives later). |
+
 ### What to apply
 | Flag | Values | Default |
 |---|---|---|
@@ -122,6 +132,7 @@ Preflight applies these rules. They encode practice from OWASP WSTG/ASVS, PTES, 
 | S8 | `--end-date` in the past or malformed | The authorisation window has closed. |
 | S9 | A credential written literally in the config's `auth` block | Credentials in files end up in repositories and reports. Name environment variables instead, and rotate anything already shared. |
 | S10 | `--validate-auth` without an `auth` block | There is nothing to validate. |
+| S11 | `--sandbox` choice that cannot run here: no working container runtime, an image that does not match this version, or `lab`/`sealed` before their release | Choose an available option; preflight lists them. |
 
 ### WARN: needs explicit confirmation
 | ID | Rule | Why |
@@ -141,6 +152,10 @@ Preflight applies these rules. They encode practice from OWASP WSTG/ASVS, PTES, 
 | W13 | `auth` block incomplete, or credential variables not set | Logged-in testing will fail partway; fix it and run `auth_check.py` first. |
 | W14 | Fewer than two test accounts | Horizontal and vertical authorization tests need at least two accounts; otherwise they become coverage gaps. |
 | W15 | An `--avoid-paths` entry matches no file | A rule that matches nothing protects nothing; check the spelling. |
+| W16 | `--sandbox ask` with a person present | Show the sandbox options and recommendation from the preflight report, then rerun preflight with `--sandbox <choice>`. |
+| W17 | `--sandbox toolbox` but the image is not on the machine | Pull or build it first (`scripts/toolbox.py pull`, with the person's agreement). |
+| W18 | `--allow-builds` without a container | Build steps run the target's own code on this machine with your rights. |
+| W19 | `--sandbox none` on client or third-party code | Hidden instructions in code you did not write are stopped only by guardrails, not by isolation. |
 
 ### NOTICE: informational
 - Standards added automatically by the profile.

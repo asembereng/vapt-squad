@@ -32,7 +32,9 @@ def main() -> int:
     expired = bool(end) and str(end) < dt.date.today().isoformat()
     status = "stopped" if st["kill_switch"] else "expired" if expired and not st["complete"] else \
         "complete" if st["complete"] else "incomplete"
+    sbx = eng.get("sandbox") or {}
     snap = {"workspace": str(ws), "status": status, "mode": eng.get("mode"), "profile": eng.get("profile"),
+            "sandbox": {"mode": sbx.get("mode", "none"), "build_steps": "allowed" if sbx.get("allow_builds") else "off"},
             "depth": eng.get("depth"), "stacks": eng.get("stacks", []), "end_date": end,
             "reports": sorted(p.name for p in (ws / "assessment" / "final").glob("*") if p.is_file())
             if (ws / "assessment" / "final").exists() else [], **st}
@@ -40,7 +42,8 @@ def main() -> int:
         print(json.dumps(snap, indent=2, ensure_ascii=False))
     else:
         c = st["coverage"]
-        print(f"Status: {status.upper()}   mode {snap['mode']} · profile {snap['profile']} · depth {snap['depth']}")
+        print(f"Status: {status.upper()}   mode {snap['mode']} · profile {snap['profile']} · depth {snap['depth']}"
+              f" · sandbox {snap['sandbox']['mode']}")
         print(f"Coverage: {c['Tested']} tested · {c['Gap']} gap · {c['N/A']} n/a · {c['Blank']} undecided (of {c['total']})")
         print(f"Findings: {st['findings']['total']} · by priority {st['findings']['by_priority']} · by status {st['findings']['by_status']}")
         for r in st["incomplete_reasons"]:

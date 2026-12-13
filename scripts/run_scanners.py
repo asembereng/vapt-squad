@@ -7,11 +7,19 @@ Outputs go to assessment/scans/: one raw file per tool (SARIF where the tool sup
 plus scans/index.md and scans/summary.json. Tools that are missing or fail are recorded as
 coverage gaps, never silently skipped. Agents triage scanner output; a scanner hit is not a
 finding until an agent reproduces or confirms it (see references/scanners.md).
+
+Sandbox (engagement.json 'sandbox', set by preflight --sandbox):
+  toolbox  every tool runs in the toolbox container; tools not in the image are coverage gaps
+  none     tools run here; steps that execute the target's own code (CodeQL builds of compiled
+           languages, `dotnet list package`) are skipped unless preflight --allow-builds was given,
+           and readers are hardened (no Composer plugins or scripts, no pip installs, no cgo,
+           no Go toolchain downloads, npm audit always asks the public registry)
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +27,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sandboxlib  # noqa: E402
 from _common import load_engagement  # noqa: E402
 
 SEMGREP_PACKS = {
@@ -33,6 +42,10 @@ CODEQL_LANGS = {"django": "python", "odoo": "python", "python-web": "python", "n
 # compiled languages CodeQL must build (autobuild); Rust and Java also support build-mode=none, but a real build is
 # more accurate for Java/Kotlin, so only Rust is analysed without a build
 COMPILED = {"csharp", "java-kotlin", "go"}
+# repository files that change what a scanner reports (suppressions, extra rules); listed so a reviewer checks them
+SCANNER_CONFIGS = [".gitleaks.toml", "gitleaks.toml", "osv-scanner.toml", ".trivyignore", "trivy.yaml", ".semgrepignore",
+                   ".bandit", ".checkov.yaml", ".checkov.yml", ".hadolint.yaml", ".cargo/audit.toml", ".snyk", "phpcs.xml",
+                   "phpcs.xml.dist", ".npmrc", "composer.json"]
 
 
 def dirs_with(target: Path, filename: str, limit: int = 10) -> list[Path]:
@@ -40,9 +53,51 @@ def dirs_with(target: Path, filename: str, limit: int = 10) -> list[Path]:
     return [p.parent for p in sorted(target.rglob(filename)) if not skip & set(p.relative_to(target).parts)][:limit]
 
 
-def run(cmd: list[str] | str, cwd: Path, timeout: int, shell=False) -> tuple[int, str]:
+class Runner:
+    """Runs a tool on this machine or in the toolbox, according to the engagement's sandbox mode."""
+
+    def __init__(self, ws: Path, eng: dict):
+        self.ws, self.eng = ws, eng
+        sb = eng.get("sandbox") or {}
+        self.mode = sb.get("mode", "none")
+        self.box = self.mode in sandboxlib.CONTAINER_MODES
+        self.builds = bool(sb.get("allow_builds", False))
+        self.variant = sb.get("variant", "slim")
+        self.rt = sandboxlib.find_runtime() if self.box else {}
+        self.problem = ""
+        if self.box:
+            ref = sandboxlib.image_ref(self.variant)
+            labels = sandboxlib.image_labels(self.rt, ref)
+            if not self.rt.get("ok"):
+                self.problem = f"sandbox is '{self.mode}' but no container runtime works: {self.rt.get('error', '')}"
+            elif labels is None:
+                self.problem = f"toolbox image {ref} is not on this machine: run python scripts/toolbox.py pull (or build)"
+            elif str(labels.get(sandboxlib.PROTOCOL_LABEL, "")) != sandboxlib.PROTOCOL:
+                self.problem = f"toolbox image {ref} does not match this skill version: pull or rebuild it"
+        self.tools = sandboxlib.TOOLBOX_TOOLS.get(self.variant, set())
+
+    def have(self, *names: str) -> str | None:
+        for n in names:
+            if self.box and n in self.tools:
+                return n
+            if not self.box and shutil.which(n):
+                return shutil.which(n)
+        return None
+
+    def where(self) -> str:
+        return f"not in the toolbox ({self.variant})" if self.box else ""
+
+    def __call__(self, cmd, cwd: Path, timeout: int, shell=False, build=False) -> tuple[int, str]:
+        if self.box:
+            argv = sandboxlib.run_args(self.rt, self.ws, self.eng, cmd if shell else list(cmd), cwd=cwd, builds=build,
+                                       offline=bool((self.eng.get("sandbox") or {}).get("offline")))
+            return run(argv, self.ws, timeout)
+        return run(cmd, cwd, timeout, shell=shell, env=sandboxlib.host_tool_env(self.builds))
+
+
+def run(cmd: list[str] | str, cwd: Path, timeout: int, shell=False, env=None) -> tuple[int, str]:
     try:
-        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=timeout, shell=shell)
+        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=timeout, shell=shell, env=env)
         return p.returncode, (p.stdout + p.stderr)[-4000:]
     except subprocess.TimeoutExpired:
         return 124, f"timed out after {timeout}s"
@@ -98,9 +153,20 @@ def main() -> int:
     stacks = eng.get("stacks", [])
     targets = [Path(t) for t in eng["targets"]["local"]]
     results = []
+    R = Runner(ws, eng)
+    if R.problem:
+        print(f"Cannot run scanners: {R.problem}.\nOr rerun preflight with --sandbox none to use tools installed here.", file=sys.stderr)
+        return 2
+    print(f"sandbox: {R.mode} · build steps {'allowed' if R.builds else 'off'}")
+    configs_seen = []
 
     def want(tool):
         return (not only or tool in only) and tool not in skip
+
+    def rec(tool, status, file="", count=None, note=""):
+        if status == "missing" and R.box:
+            note = note or R.where()
+        return record(tool, status, file, count, note)
 
     def record(tool, status, file="", count=None, note=""):
         results.append({"tool": tool, "status": status, "file": file, "count": count, "note": note})
@@ -109,9 +175,10 @@ def main() -> int:
     for ti, target in enumerate(targets):
         sfx = f"-{ti}" if len(targets) > 1 else ""
         is_git = (target / ".git").exists() or any((p / ".git").exists() for p in target.parents)
+        configs_seen += [f"{target.name}/{c}" for c in SCANNER_CONFIGS if (target / c).exists()]
 
         if want("semgrep"):
-            if shutil.which("semgrep"):
+            if R.have("semgrep"):
                 packs = [x for x in a.semgrep_config.split(",") if x] or \
                     (["p/default", "p/secrets"] + [p for s in stacks for p in SEMGREP_PACKS.get(s, [])])
                 custom = ws / "assessment" / "rules"
@@ -120,204 +187,242 @@ def main() -> int:
                 f = out / f"semgrep{sfx}.sarif"
                 cmd = ["semgrep", "scan", "--metrics=off", "--disable-version-check", "--sarif", "-o", str(f)] + \
                       [x for p in dict.fromkeys(packs) for x in ("--config", p)] + [str(target)]
-                code, log = run(cmd, ws, a.timeout)
-                record("semgrep", "ok" if f.exists() else "failed", f.name, sarif_count(f) if f.exists() else None,
+                code, log = R(cmd, ws, a.timeout)
+                rec("semgrep", "ok" if f.exists() else "failed", f.name, sarif_count(f) if f.exists() else None,
                        "" if f.exists() else log[-200:])
             else:
-                record("semgrep", "missing")
+                rec("semgrep", "missing")
 
         if want("codeql"):
             langs = sorted({CODEQL_LANGS[s] for s in stacks if s in CODEQL_LANGS})
             if not langs:
-                record("codeql", "n/a", note="no CodeQL-supported language detected")
-            elif not shutil.which("codeql"):
-                record("codeql", "missing")
-            for lang in langs if shutil.which("codeql") else []:
+                rec("codeql", "n/a", note="no CodeQL-supported language detected")
+            elif not R.have("codeql"):
+                rec("codeql", "missing")
+            for lang in langs if R.have("codeql") else []:
                 db = out / f"codeql-db-{lang}{sfx}"
                 f = out / f"codeql-{lang}{sfx}.sarif"
                 bm = ["--build-mode=autobuild"] if lang in COMPILED else ["--build-mode=none"]
-                code, log = run(["codeql", "database", "create", str(db), f"--language={lang}", f"--source-root={target}",
-                                 "--overwrite"] + bm, ws, a.timeout)
+                if lang in COMPILED and not R.builds:
+                    rec(f"codeql:{lang}", "skipped", note="needs a build, which runs the target's own code: build steps are off "
+                        "(run in the toolbox, or preflight --allow-builds)")
+                    continue
+                if lang in COMPILED and R.box:
+                    src = "/ws/assessment/.build/src"
+                    code, log = R(sandboxlib.build_copy_prefix(dst=src) + " ".join(
+                        ["codeql", "database", "create", str(db), f"--language={lang}", f"--source-root={src}", "--overwrite"] + bm),
+                        ws, a.timeout, shell=True, build=True)
+                else:
+                    code, log = R(["codeql", "database", "create", str(db), f"--language={lang}", f"--source-root={target}",
+                                   "--overwrite"] + bm, ws, a.timeout, build=lang in COMPILED)
                 if code != 0:
-                    record(f"codeql:{lang}", "failed", note=("build failed; do not accept build-mode=none for compiled code. " if lang in COMPILED else "") + log[-160:])
+                    rec(f"codeql:{lang}", "failed", note=("build failed; do not accept build-mode=none for compiled code. " if lang in COMPILED else "") + log[-160:])
                     continue
                 base = lang.split("-")[0]
-                code, log = run(["codeql", "database", "analyze", str(db), "--format=sarif-latest", f"--output={f}",
+                code, log = R(["codeql", "database", "analyze", str(db), "--format=sarif-latest", f"--output={f}",
                                  "--download", f"codeql/{base}-queries:codeql-suites/{base}-security-extended.qls"], ws, a.timeout)
-                record(f"codeql:{lang}", "ok" if f.exists() else "failed", f.name, sarif_count(f) if f.exists() else None,
+                rec(f"codeql:{lang}", "ok" if f.exists() else "failed", f.name, sarif_count(f) if f.exists() else None,
                        "" if f.exists() else log[-200:])
 
         if want("bandit") and any(s in stacks for s in ("django", "odoo", "python-web")):
-            if shutil.which("bandit"):
+            if R.have("bandit"):
                 f = out / f"bandit{sfx}.json"
-                run(["bandit", "-r", str(target), "-f", "json", "-o", str(f), "-q", "-x", ".venv,venv,node_modules,tests"], ws, a.timeout)
-                record("bandit", "ok" if f.exists() else "failed", f.name, json_count(f, "bandit") if f.exists() else None)
+                R(["bandit", "-r", str(target), "-f", "json", "-o", str(f), "-q", "-x", ".venv,venv,node_modules,tests"], ws, a.timeout)
+                rec("bandit", "ok" if f.exists() else "failed", f.name, json_count(f, "bandit") if f.exists() else None)
             else:
-                record("bandit", "missing")
+                rec("bandit", "missing")
 
         if want("gitleaks"):
-            if shutil.which("gitleaks"):
+            if R.have("gitleaks"):
                 f = out / f"gitleaks{sfx}.json"
                 cmd = ["gitleaks", "detect", "--source", str(target), "--report-format", "json", "--report-path", str(f),
                        "--redact", "--exit-code", "0"] + ([] if is_git else ["--no-git"])
-                run(cmd, ws, a.timeout)
-                record("gitleaks", "ok" if f.exists() else "failed", f.name, json_count(f, "gitleaks") if f.exists() else None,
+                R(cmd, ws, a.timeout)
+                rec("gitleaks", "ok" if f.exists() else "failed", f.name, json_count(f, "gitleaks") if f.exists() else None,
                        "full git history" if is_git else "working tree only (not a git repo)")
             else:
-                record("gitleaks", "missing")
+                rec("gitleaks", "missing")
 
         if want("trivy"):
-            if shutil.which("trivy"):
+            if R.have("trivy"):
                 f = out / f"trivy{sfx}.sarif"
-                run(["trivy", "fs", "--scanners", "vuln,secret,misconfig", "--format", "sarif", "-o", str(f), str(target)], ws, a.timeout)
-                record("trivy", "ok" if f.exists() else "failed", f.name, sarif_count(f) if f.exists() else None)
+                code, log = R(["trivy", "fs", "--timeout", f"{max(a.timeout // 60, 10)}m", "--scanners", "vuln,secret,misconfig",
+                               "--format", "sarif", "-o", str(f), str(target)], ws, a.timeout)
+                ok = code == 0 and f.exists()
+                rec("trivy", "ok" if ok else "failed", f.name, sarif_count(f) if ok else None,
+                    "" if ok else (log.strip().splitlines() or [""])[-1][-200:] +
+                    (" (first run downloads a vulnerability database of about 150 MB)" if "DB" in log else ""))
             else:
-                record("trivy", "missing")
+                rec("trivy", "missing")
 
         if want("osv-scanner"):
-            if shutil.which("osv-scanner"):
+            if R.have("osv-scanner"):
                 f = out / f"osv{sfx}.json"
-                code, log = run(["osv-scanner", "scan", "source", "-r", "--format", "json", "--output", str(f), str(target)], ws, a.timeout)
+                code, log = R(["osv-scanner", "scan", "source", "-r", "--format", "json", "--output", str(f), str(target)], ws, a.timeout)
                 if not f.exists():
-                    run(["osv-scanner", "-r", "--format", "json", "--output", str(f), str(target)], ws, a.timeout)
-                record("osv-scanner", "ok" if f.exists() else "failed", f.name, json_count(f, "osv") if f.exists() else None)
+                    R(["osv-scanner", "-r", "--format", "json", "--output", str(f), str(target)], ws, a.timeout)
+                rec("osv-scanner", "ok" if f.exists() else "failed", f.name, json_count(f, "osv") if f.exists() else None)
             else:
-                record("osv-scanner", "missing")
+                rec("osv-scanner", "missing")
 
         if want("pip-audit") and any(s in stacks for s in ("django", "odoo", "python-web")):
             reqs = [p for p in target.rglob("requirements*.txt") if "node_modules" not in p.parts][:5]
-            if not shutil.which("pip-audit"):
-                record("pip-audit", "missing")
-            for i, r in enumerate(reqs if shutil.which("pip-audit") else []):
+            if not R.have("pip-audit"):
+                rec("pip-audit", "missing")
+            for i, r in enumerate(reqs if R.have("pip-audit") else []):
                 f = out / f"pip-audit{sfx}-{i}.json"
-                run(["pip-audit", "-r", str(r), "-f", "json", "-o", str(f), "--progress-spinner", "off"], ws, a.timeout)
-                record("pip-audit", "ok" if f.exists() else "failed", f.name, json_count(f, "pip-audit") if f.exists() else None, str(r.relative_to(target)))
+                safe = [] if R.builds else ["--disable-pip", "--no-deps"]  # no pip install of the target's requirements
+                code, log = R(["pip-audit", "-r", str(r), "-f", "json", "-o", str(f), "--progress-spinner", "off"] + safe, ws, a.timeout,
+                              build=R.builds)
+                note = str(r.relative_to(target))
+                if not f.exists() and safe:
+                    note += "; build steps are off, so only exactly pinned requirements (==) can be audited"
+                rec("pip-audit", "ok" if f.exists() else "failed", f.name, json_count(f, "pip-audit") if f.exists() else None, note)
 
         if want("npm-audit") and "node" in stacks:
             locks = [p.parent for p in target.rglob("package-lock.json") if "node_modules" not in p.parts][:5]
-            if not shutil.which("npm"):
-                record("npm-audit", "missing")
-            for i, d in enumerate(locks if shutil.which("npm") else []):
+            if not R.have("npm"):
+                rec("npm-audit", "missing")
+            for i, d in enumerate(locks if R.have("npm") else []):
                 f = out / f"npm-audit{sfx}-{i}.json"
-                code, _ = run(f"npm audit --json > {json.dumps(str(f))}", d, a.timeout, shell=True)
-                record("npm-audit", "ok" if f.exists() and f.stat().st_size else "failed", f.name,
+                code, _ = R(f"npm audit --json > {json.dumps(str(f))}", d, a.timeout, shell=True)
+                rec("npm-audit", "ok" if f.exists() and f.stat().st_size else "failed", f.name,
                        json_count(f, "npm") if f.exists() else None, str(d.relative_to(target)) or ".")
 
         if want("composer-audit") and "laravel" in stacks:
-            if shutil.which("composer"):
+            if R.have("composer"):
                 f = out / f"composer-audit{sfx}.json"
-                run(f"composer audit --format=json > {json.dumps(str(f))}", target, a.timeout, shell=True)
-                record("composer-audit", "ok" if f.exists() else "failed", f.name)
+                R(f"composer audit --no-plugins --no-scripts --no-interaction --format=json > {json.dumps(str(f))}", target, a.timeout, shell=True)
+                rec("composer-audit", "ok" if f.exists() else "failed", f.name)
             else:
-                record("composer-audit", "missing")
+                rec("composer-audit", "missing")
 
         if want("dotnet") and "dotnet" in stacks:
-            if shutil.which("dotnet"):
+            if not R.builds:
+                rec("dotnet", "skipped", note="`dotnet list package` restores the project, which evaluates its MSBuild files: build steps are off")
+            elif R.have("dotnet"):
                 f = out / f"dotnet-vulnerable{sfx}.json"
-                run(f"dotnet list package --vulnerable --include-transitive --format json > {json.dumps(str(f))}", target, a.timeout, shell=True)
-                record("dotnet", "ok" if f.exists() else "failed", f.name)
+                R(f"dotnet list package --vulnerable --include-transitive --format json > {json.dumps(str(f))}", target, a.timeout, shell=True,
+                  build=True)
+                rec("dotnet", "ok" if f.exists() else "failed", f.name)
             else:
-                record("dotnet", "missing")
+                rec("dotnet", "missing")
 
         if want("checkov") and any(s in stacks for s in ("containers-iac", "m365-azure")):
-            if shutil.which("checkov"):
+            ck = [c for c in (".checkov.yaml", ".checkov.yml") if (target / c).exists()
+                  and re.search(r"external-checks|download-external", (target / c).read_text(errors="replace"))]
+            if ck and not R.box and not R.builds:
+                rec("checkov", "skipped", note=f"{ck[0]} in the target loads external checks (Python code): run in the toolbox")
+            elif R.have("checkov"):
                 d = out / f"checkov{sfx}"
-                run(["checkov", "-d", str(target), "-o", "sarif", "--output-file-path", str(d), "--quiet", "--compact"], ws, a.timeout)
+                R(["checkov", "-d", str(target), "-o", "sarif", "--output-file-path", str(d), "--quiet", "--compact",
+                   "--download-external-modules", "false"], ws, a.timeout)
                 f = d / "results_sarif.sarif"
-                record("checkov", "ok" if f.exists() else "failed", str(f.relative_to(out)), sarif_count(f) if f.exists() else None)
+                rec("checkov", "ok" if f.exists() else "failed", str(f.relative_to(out)), sarif_count(f) if f.exists() else None)
             else:
-                record("checkov", "missing")
+                rec("checkov", "missing")
 
         if want("hadolint") and "containers-iac" in stacks:
             files = [p for p in target.rglob("Dockerfile*") if "node_modules" not in p.parts][:10]
-            if not shutil.which("hadolint"):
-                record("hadolint", "missing")
+            if not R.have("hadolint"):
+                rec("hadolint", "missing")
             elif files:
                 f = out / f"hadolint{sfx}.json"
-                run(f"hadolint -f json {' '.join(json.dumps(str(x)) for x in files)} > {json.dumps(str(f))}", ws, a.timeout, shell=True)
-                record("hadolint", "ok" if f.exists() else "failed", f.name, json_count(f, "hadolint") if f.exists() else None)
+                R(f"hadolint -f json {' '.join(json.dumps(str(x)) for x in files)} > {json.dumps(str(f))}", ws, a.timeout, shell=True)
+                rec("hadolint", "ok" if f.exists() else "failed", f.name, json_count(f, "hadolint") if f.exists() else None)
 
         if want("gosec") and "go" in stacks:
             mods = dirs_with(target, "go.mod")
-            if not shutil.which("gosec"):
-                record("gosec", "missing")
-            for i, d in enumerate(mods if shutil.which("gosec") else []):
+            if not R.have("gosec"):
+                rec("gosec", "missing")
+            for i, d in enumerate(mods if R.have("gosec") else []):
                 f = out / f"gosec{sfx}-{i}.sarif"
-                run(["gosec", "-quiet", "-no-fail", "-fmt", "sarif", "-out", str(f), "./..."], d, a.timeout)
-                record("gosec", "ok" if f.exists() else "failed", f.name, sarif_count(f) if f.exists() else None,
+                R(["gosec", "-quiet", "-no-fail", "-fmt", "sarif", "-out", str(f), "./..."], d, a.timeout)
+                rec("gosec", "ok" if f.exists() else "failed", f.name, sarif_count(f) if f.exists() else None,
                        str(d.relative_to(target)) or ".")
 
         if want("govulncheck") and "go" in stacks:
             mods = dirs_with(target, "go.mod")
-            if not shutil.which("govulncheck"):
-                record("govulncheck", "missing")
-            for i, d in enumerate(mods if shutil.which("govulncheck") else []):
+            if not R.have("govulncheck"):
+                rec("govulncheck", "missing")
+            for i, d in enumerate(mods if R.have("govulncheck") else []):
                 f = out / f"govulncheck{sfx}-{i}.sarif"
-                run(f"govulncheck -format sarif ./... > {json.dumps(str(f))}", d, a.timeout, shell=True)
-                ok = f.exists() and f.stat().st_size > 0
-                record("govulncheck", "ok" if ok else "failed", f.name, sarif_count(f) if ok else None,
-                       (str(d.relative_to(target)) or ".") + "; needs the Go vulnerability database (network or GOVULNDB mirror)")
+                code, log = R(f"govulncheck -format sarif ./... > {json.dumps(str(f))}", d, a.timeout, shell=True)
+                ok = code == 0 and f.exists() and f.stat().st_size > 0
+                note = str(d.relative_to(target)) or "."
+                if not ok:  # source mode needs code that type-checks; fall back to the module requirements
+                    code, log = R(f"govulncheck -scan module -format sarif > {json.dumps(str(f))}", d, a.timeout, shell=True)
+                    ok = code == 0 and f.exists() and f.stat().st_size > 0
+                    note += "; module mode (the code did not type-check, so reachability was not analysed)" if ok else \
+                        "; needs code that builds and the Go vulnerability database (network or GOVULNDB mirror)"
+                rec("govulncheck", "ok" if ok else "failed", f.name, sarif_count(f) if ok else None, note)
 
         if want("cargo-audit") and "rust" in stacks:
             locks = dirs_with(target, "Cargo.lock")
-            if not shutil.which("cargo-audit"):
-                record("cargo-audit", "missing")
+            if not R.have("cargo-audit"):
+                rec("cargo-audit", "missing")
             elif not locks:
-                record("cargo-audit", "failed", note="no Cargo.lock: commit one (applications) or run `cargo generate-lockfile` on a copy")
-            for i, d in enumerate(locks if shutil.which("cargo-audit") else []):
+                rec("cargo-audit", "failed", note="no Cargo.lock: commit one (applications) or run `cargo generate-lockfile` on a copy")
+            for i, d in enumerate(locks if R.have("cargo-audit") else []):
                 f = out / f"cargo-audit{sfx}-{i}.json"
-                run(f"cargo-audit audit --json > {json.dumps(str(f))}", d, a.timeout, shell=True)
+                R(f"cargo-audit audit --json > {json.dumps(str(f))}", d, a.timeout, shell=True)
                 ok = f.exists() and f.stat().st_size > 0
-                record("cargo-audit", "ok" if ok else "failed", f.name, json_count(f, "cargo-audit") if ok else None,
+                rec("cargo-audit", "ok" if ok else "failed", f.name, json_count(f, "cargo-audit") if ok else None,
                        str(d.relative_to(target)) or ".")
 
         if want("cargo-deny") and "rust" in stacks:
             crates = dirs_with(target, "Cargo.toml", limit=3)
-            if not shutil.which("cargo-deny"):
-                record("cargo-deny", "missing")
-            for i, d in enumerate(crates if shutil.which("cargo-deny") else []):
+            if not R.have("cargo-deny"):
+                rec("cargo-deny", "missing")
+            for i, d in enumerate(crates if R.have("cargo-deny") else []):
                 f = out / f"cargo-deny{sfx}-{i}.json"
-                run(f"cargo-deny --format json check advisories bans sources 2> {json.dumps(str(f))}", d, a.timeout, shell=True)
-                record("cargo-deny", "ok" if f.exists() else "failed", f.name, None, str(d.relative_to(target)) or ".")
+                R(f"cargo-deny --format json check advisories bans sources 2> {json.dumps(str(f))}", d, a.timeout, shell=True)
+                rec("cargo-deny", "ok" if f.exists() else "failed", f.name, None, str(d.relative_to(target)) or ".")
 
         if want("dependency-check") and "java-spring" in stacks:
-            if shutil.which("dependency-check") or shutil.which("dependency-check.sh"):
-                exe = shutil.which("dependency-check") or shutil.which("dependency-check.sh")
+            if R.have("dependency-check", "dependency-check.sh"):
+                exe = R.have("dependency-check", "dependency-check.sh")
                 d = out / f"dependency-check{sfx}"
-                run([exe, "--scan", str(target), "--format", "SARIF", "--out", str(d), "--project", "vapt-squad"], ws, a.timeout)
+                R([exe, "--scan", str(target), "--format", "SARIF", "--out", str(d), "--project", "vapt-squad"], ws, a.timeout)
                 f = d / "dependency-check-report.sarif"
-                record("dependency-check", "ok" if f.exists() else "failed", str(f.relative_to(out)), sarif_count(f) if f.exists() else None)
+                rec("dependency-check", "ok" if f.exists() else "failed", str(f.relative_to(out)), sarif_count(f) if f.exists() else None)
             else:
-                record("dependency-check", "missing")
+                rec("dependency-check", "missing")
 
         if want("trivy-config") and "containers-iac" in stacks:
-            if shutil.which("trivy"):
+            if R.have("trivy"):
                 f = out / f"trivy-config{sfx}.sarif"
-                run(["trivy", "config", "--format", "sarif", "-o", str(f), str(target)], ws, a.timeout)
-                record("trivy-config", "ok" if f.exists() else "failed", f.name, sarif_count(f) if f.exists() else None)
+                R(["trivy", "config", "--timeout", f"{max(a.timeout // 60, 10)}m", "--format", "sarif", "-o", str(f), str(target)], ws, a.timeout)
+                rec("trivy-config", "ok" if f.exists() else "failed", f.name, sarif_count(f) if f.exists() else None)
             else:
-                record("trivy-config", "missing")
+                rec("trivy-config", "missing")
 
         if want("phpcs") and "wordpress" in stacks:
-            if shutil.which("phpcs"):
+            if R.have("phpcs"):
                 f = out / f"phpcs{sfx}.json"
-                run(f"phpcs --standard=WordPress --sniffs=WordPress.Security.EscapeOutput,WordPress.Security.NonceVerification,"
+                R(f"phpcs --standard=WordPress --sniffs=WordPress.Security.EscapeOutput,WordPress.Security.NonceVerification,"
                     f"WordPress.Security.ValidatedSanitizedInput,WordPress.DB.PreparedSQL --report=json "
                     f"--ignore=*/vendor/*,*/node_modules/* {json.dumps(str(target))} > {json.dumps(str(f))}", ws, a.timeout, shell=True)
                 ok = f.exists() and f.stat().st_size > 0
                 note = "" if ok else "needs the WordPress Coding Standards (composer global require wp-coding-standards/wpcs)"
-                record("phpcs", "ok" if ok else "failed", f.name, None, note)
+                rec("phpcs", "ok" if ok else "failed", f.name, None, note)
             else:
-                record("phpcs", "missing")
+                rec("phpcs", "missing")
 
-    summary = {"generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "results": results}
+    summary = {"generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "sandbox": R.mode,
+               "build_steps": "allowed" if R.builds else "off", "scanner_configs": configs_seen, "results": results}
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     lines = ["# Scanner results", "", "Scanner hits are leads, not findings: an agent must reproduce or confirm each one.",
-             "Missing or failed tools are coverage gaps (record them in coverage-matrix.md).", "",
+             "Missing, failed or skipped tools are coverage gaps (record them in coverage-matrix.md).", "",
+             f"Sandbox: **{R.mode}** · build steps {'allowed' if R.builds else 'off'}.", "",
              "| Tool | Status | Results | File | Note |", "|---|---|---|---|---|"]
     lines += [f"| {r['tool']} | {r['status']} | {'' if r['count'] is None else r['count']} | {r['file']} | {r['note']} |" for r in results]
     (out / "index.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    gaps = [r["tool"] for r in results if r["status"] in ("missing", "failed")]
+    if configs_seen:
+        lines += ["", "Scanner settings found in the target (they can suppress results; review them as part of the assessment): " +
+                  ", ".join(f"`{c}`" for c in configs_seen) + "."]
+        (out / "index.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    gaps = [r["tool"] for r in results if r["status"] in ("missing", "failed", "skipped")]
     print(f"\nWrote {out / 'index.md'}." + (f" Coverage gaps: {', '.join(gaps)}." if gaps else ""))
     return 0
 

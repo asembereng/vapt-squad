@@ -75,7 +75,24 @@ Run a security assessment of this repo before go-live. It's a payroll SaaS; repo
 /vapt-squad . --mode diff --base origin/main                  # review a pull request
 ```
 
-The lead agent runs a **preflight** that resolves your options, detects the stack and applies best-practice checks: it **stops** on, for example, hosted testing without an authorisation reference, and **asks you to confirm** risky choices such as a quick scan of a payments system. Then it builds the workspace, runs the team and renders the reports in `assessment/final/`.
+The lead agent runs a **preflight** that resolves your options, detects the stack and applies best-practice checks: it **stops** on, for example, hosted testing without an authorisation reference, and **asks you to confirm** risky choices such as a quick scan of a payments system. It also **asks how you want the run isolated** (next section). Then it builds the workspace, runs the team and renders the reports in `assessment/final/`.
+
+## Containers are optional
+
+You choose how the run is isolated. Preflight checks your machine and recommends an option based on who wrote the code:
+
+| `--sandbox` | What happens |
+|---|---|
+| `none` | Tools installed on your machine run directly. Steps that would run the target's own code (package installs, builds) stay **off** unless you pass `--allow-builds`. |
+| `toolbox` | Every scanner runs in a signed, locked-down container that sees the code read-only and none of your files or credentials (about 1.8 GB on disk, amd64 and arm64). Same results on every machine. |
+| `lab`, `sealed` | Planned for 1.6 and 1.7: a throwaway running copy of the app for safe proof, then the agent itself isolated with your AI key kept outside. |
+
+```bash
+python scripts/toolbox.py doctor      # what your machine can do
+python scripts/toolbox.py pull        # download and verify the image (cosign)
+```
+
+Nothing is downloaded or started without your agreement; in CI the run falls back to the safer option and says so. Details: [references/sandbox.md](references/sandbox.md).
 
 ## How it works
 
@@ -142,6 +159,7 @@ The most used flags (full list in [references/flags.md](references/flags.md)):
 | `--engine`, `--cross-model` | `native`/`multi-session`/`single`; e.g. `claude,codex,gemini` | `native` |
 | `--data-residency` | `cloud`, `local-model`, `redact` | `cloud` for your own code |
 | `--fix` | propose patches, reviewed in a throwaway worktree | off |
+| `--sandbox`, `--allow-builds` | `ask`/`none`/`toolbox`; allow build steps without a container | `ask`; builds off without a container |
 | `--lang`, `--format`, `--brand` | `en,fr`; `md,docx,pdf,xlsx`; `neutral`, `noir-gold`, or your brand JSON | `en`; `md,docx,xlsx`; `neutral` |
 
 **Pull requests**: `--mode diff` runs a change-scoped review with a pass/fail gate, a PR comment and SARIF upload; a ready workflow is in [`assets/ci/`](assets/ci/github-actions-vapt.yml).
@@ -190,7 +208,7 @@ Based on each project's public README or listing as of December 2026 (Shannon: a
 - An agent tool that reads `SKILL.md` (see [Install](#install)).
 - **Python 3.9+** for the scripts (standard library only).
 - Optional, recommended: `pip install python-docx openpyxl cvss jsonschema pyyaml` (Word, Excel, CVSS checks, schema validation, YAML config).
-- Optional scanners, used when present (missing ones become coverage gaps): Semgrep, CodeQL, Bandit, gitleaks, Trivy, OSV-Scanner, pip-audit, Checkov, hadolint, plus stack tools. `npx github:asembereng/vapt-squad doctor` shows what is installed.
+- Optional scanners, used when present (missing ones become coverage gaps): Semgrep, CodeQL, Bandit, gitleaks, Trivy, OSV-Scanner, pip-audit, Checkov, hadolint, plus stack tools. `npx github:asembereng/vapt-squad doctor` shows what is installed. Or skip installing them: with Docker or Podman, the **toolbox image** carries them all (`python scripts/toolbox.py doctor`).
 - Node 18+ only for the `npx` installer.
 
 ## Project layout
@@ -204,7 +222,8 @@ scripts/                 preflight, workspace, guardrails (guard.py, hooks/), sc
                          validation, coverage, hashes, register, reports, exports, gate,
                          fix review, benchmark, redaction, multi-session launcher, installers
 schemas/                 JSON Schemas for findings and engagements
-assets/                  report templates (EN/FR), brands, CWE crosswalk, CI template, benchmark key
+assets/                  report templates (EN/FR), brands, CWE crosswalk, CI template, benchmark key,
+                         toolbox/ (Dockerfile and hashed pins of the optional scanner image)
 cli/vapt-squad.js        npx installer
 .claude-plugin/, hooks/  Claude Code plugin manifest, marketplace entry and guardrail hooks
 evals/                   behaviour tests for the skill (claude plugin eval format)
@@ -222,7 +241,8 @@ CI runs the tests on Python 3.9, 3.11 and 3.12, with and without the optional pa
 
 ## Roadmap
 
-- Ready-made scanner toolbox (container image) with browser automation for authenticated testing and exploit proof.
+- Test labs (1.6): a throwaway running copy of the app with synthetic data and canary records, browser automation, and P2/P3 proof workflow.
+- Sealed mode (1.7): the agent itself in the container, with the AI key held by a host-side proxy; optional gVisor/microVM runtime.
 - Published benchmark results on OWASP Juice Shop, crAPI and seeded business-logic apps.
 - Benchmark runs on the remaining sample apps, with other models and the multi-session engine, and on a real open-source application scored against its later security fixes.
 - More stack packs (Ruby on Rails, Kotlin/Swift native mobile, AWS/GCP, data stores, GraphQL, LLM applications, SAP), more report languages.

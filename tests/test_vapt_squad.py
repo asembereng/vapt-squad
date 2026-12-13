@@ -729,6 +729,159 @@ class TestPackaging(unittest.TestCase):
                 self.assertTrue(os.access(d / "place-files.sh", os.X_OK))
 
 
+
+class TestSandbox(unittest.TestCase):
+    """--sandbox choice, builds-off rule and the hardened toolbox command (no container runtime needed)."""
+
+    def setUp(self):
+        import sandboxlib
+        self.sb = sandboxlib
+        self.tmp = Path(tempfile.mkdtemp())
+        self.app = self.tmp / "app"
+        self.app.mkdir()
+        (self.app / "Dockerfile").write_text("FROM scratch\n")
+        self._orig = (sandboxlib.find_runtime, sandboxlib.image_labels)
+
+    def tearDown(self):
+        self.sb.find_runtime, self.sb.image_labels = self._orig
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def fake_runtime(self, present=True, proto=None):
+        self.sb.find_runtime = lambda: {"ok": True, "name": "docker", "path": "/usr/bin/docker", "version": "29",
+                                        "arch": "aarch64", "mem_bytes": 8 * 2**30, "rootless": False}
+        labels = {self.sb.PROTOCOL_LABEL: proto or self.sb.PROTOCOL}
+        self.sb.image_labels = lambda rt, ref: labels if present else None
+
+    def test_no_runtime_recommends_none_and_asks(self):
+        r = self.sb.assess("third-party", [self.app], probe=False)
+        self.assertEqual((r["mode"], r["ideal"], r["recommended"]), ("ask", "sealed", "none"))
+        self.assertIn("W16", [w[0] for w in r["warn"]])
+        self.assertFalse(r["allow_builds"])
+        self.assertIn("sealed", r["reason"])
+        r = self.sb.assess("third-party", [self.app], requested="none", probe=False)
+        self.assertIn("W19", [w[0] for w in r["warn"]])
+
+    def test_runtime_recommends_toolbox_for_untrusted_code(self):
+        self.fake_runtime()
+        r = self.sb.assess("client", [self.app])
+        self.assertEqual(r["recommended"], "toolbox")
+        text = self.sb.choice_text(r)
+        self.assertIn("Toolbox (recommended)", text)
+        self.assertIn("arrives in v1.7", text)
+
+    def test_own_buildable_code_ideal_is_lab(self):
+        self.fake_runtime()
+        r = self.sb.assess("ours", [self.app], requested="toolbox")
+        self.assertEqual((r["mode"], r["ideal"]), ("toolbox", "lab"))
+        self.assertTrue(r["allow_builds"])
+        self.assertEqual(r["stop"], [])
+
+    def test_planned_and_unavailable_modes_stop(self):
+        self.assertIn("S11", [x[0] for x in self.sb.assess("ours", [self.app], requested="lab", probe=False)["stop"]])
+        self.assertIn("S11", [x[0] for x in self.sb.assess("ours", [self.app], requested="toolbox", probe=False)["stop"]])
+        self.fake_runtime(proto="0")
+        self.assertIn("S11", [x[0] for x in self.sb.assess("ours", [self.app], requested="toolbox")["stop"]])
+
+    def test_unattended_fallback(self):
+        r = self.sb.assess("ours", [self.app], unattended=True, probe=False)
+        self.assertEqual(r["mode"], "none")
+        self.assertFalse(r["allow_builds"])
+        self.assertIn("static analysis only", r["decision"])
+        self.assertNotIn("W16", [w[0] for w in r["warn"]])
+        self.fake_runtime()
+        self.assertEqual(self.sb.assess("ours", [self.app], unattended=True)["mode"], "toolbox")
+        self.fake_runtime(present=False)
+        self.assertEqual(self.sb.assess("ours", [self.app], unattended=True)["mode"], "none")
+        self.assertEqual(self.sb.assess("ours", [self.app], unattended=True, pull_allowed=True)["mode"], "toolbox")
+
+    def test_allow_builds_without_container_warns(self):
+        r = self.sb.assess("ours", [self.app], requested="none", allow_builds=True, probe=False)
+        self.assertTrue(r["allow_builds"])
+        self.assertIn("W18", [w[0] for w in r["warn"]])
+
+    def test_run_args_are_hardened_and_paths_mapped(self):
+        ws = self.tmp / "ws"
+        (ws / "assessment").mkdir(parents=True)
+        eng = {"targets": {"local": [str(self.app)]}, "sandbox": {"variant": "slim"}, "allowed_hosts": []}
+        rt = {"ok": True, "name": "docker", "path": "docker"}
+        out = ws / "assessment" / "scans" / "x.json"
+        argv = self.sb.run_args(rt, ws, eng, f"semgrep scan {self.app} -o {json.dumps(str(out))}", cwd=self.app / "sub")
+        joined = " ".join(argv)
+        for flag in ("--read-only", "--cap-drop ALL", "no-new-privileges", "--pids-limit", "--rm", "GOTOOLCHAIN=local"):
+            self.assertIn(flag, joined)
+        self.assertIn(f"{self.app}:/target:ro", argv)
+        self.assertIn(f"{ws / 'assessment'}:/ws/assessment:rw", argv)
+        self.assertNotIn("docker.sock", joined)
+        self.assertNotIn("--privileged", joined)
+        self.assertNotIn(str(Path.home()), " ".join(a for a in argv if a.startswith("/") or ":" in a))
+        self.assertEqual(argv[argv.index("-w") + 1], "/target/sub")
+        self.assertEqual(argv[-1], 'semgrep scan /target -o "/ws/assessment/scans/x.json"')
+        podman = self.sb.run_args({"ok": True, "name": "podman", "path": "podman"}, ws, eng, ["true"], offline=True)
+        self.assertIn("--userns=keep-id", podman)
+        self.assertIn("none", podman[podman.index("--network") + 1])
+
+    def test_path_mapping_respects_boundaries(self):
+        m = [("/a/app", "/target")]
+        self.assertEqual(self.sb.map_text("/a/apple /a/app/x --root=/a/app", m), "/a/apple /target/x --root=/target")
+
+    def test_hosts_forwarded_only_when_in_scope(self):
+        hf = self.tmp / "hosts"
+        hf.write_text("127.0.0.1 localhost\n10.0.0.5 staging.example.test other.test\n10.0.0.6 secret.internal\n")
+        got = self.sb.hosts_entries({"allowed_hosts": ["staging.example.test"]}, str(hf))
+        self.assertEqual(got, ["staging.example.test:10.0.0.5"])
+
+    def test_preflight_records_sandbox_and_asks(self):
+        env = dict(os.environ, VAPT_SANDBOX_PROBE="0")
+        env.pop("CI", None); env.pop("GITHUB_ACTIONS", None)
+        out = self.tmp / "ws" / "assessment"
+        p = subprocess.run([PY, str(S / "preflight.py"), "--target", str(self.app), "--profile", "generic",
+                            "--out", str(out)], capture_output=True, text=True, env=env)
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("W16", p.stdout)
+        self.assertIn("How should this assessment run?", p.stdout)
+        eng = json.loads((out / "engagement.json").read_text())
+        self.assertEqual(eng["sandbox"]["mode"], "ask")
+        p = subprocess.run([PY, str(S / "preflight.py"), "--target", str(self.app), "--profile", "generic",
+                            "--sandbox", "none", "--out", str(out)], capture_output=True, text=True, env=env)
+        self.assertNotIn("W16", p.stdout)
+        self.assertEqual(json.loads((out / "engagement.json").read_text())["sandbox"]["mode"], "none")
+
+    def test_scanners_skip_build_steps_without_container(self):
+        ws = self.tmp / "ws2"
+        (ws / "assessment").mkdir(parents=True)
+        (self.app / ".gitleaks.toml").write_text("title='x'\n")
+        eng = {"targets": {"local": [str(self.app)], "urls": []}, "stacks": ["dotnet", "java-spring"],
+               "sandbox": {"mode": "none", "allow_builds": False}}
+        (ws / "assessment" / "engagement.json").write_text(json.dumps(eng))
+        code, out = run("run_scanners.py", "--workspace", ws, "--only", "dotnet,gitleaks")
+        self.assertEqual(code, 0, out)
+        summary = json.loads((ws / "assessment" / "scans" / "summary.json").read_text())
+        dot = next(r for r in summary["results"] if r["tool"] == "dotnet")
+        self.assertEqual(dot["status"], "skipped")
+        self.assertEqual(summary["build_steps"], "off")
+        self.assertIn("app/.gitleaks.toml", summary["scanner_configs"])
+
+    def test_toolbox_mode_without_image_refuses_to_fall_back(self):
+        ws = self.tmp / "ws3"
+        (ws / "assessment").mkdir(parents=True)
+        eng = {"targets": {"local": [str(self.app)], "urls": []}, "stacks": [], "sandbox": {"mode": "toolbox"}}
+        (ws / "assessment" / "engagement.json").write_text(json.dumps(eng))
+        env = dict(os.environ, VAPT_CONTAINER_RUNTIME="vapt-no-such-runtime")
+        p = subprocess.run([PY, str(S / "run_scanners.py"), "--workspace", str(ws)], capture_output=True, text=True, env=env)
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("--sandbox none", p.stderr)
+
+    def test_dockerfile_pins_every_base_image(self):
+        df = (ROOT / "assets" / "toolbox" / "Dockerfile").read_text()
+        froms = re.findall(r"^FROM\s+(\S+)", df, re.M) + re.findall(r"^ARG DEBIAN_IMAGE=(\S+)", df, re.M)
+        for f in froms:
+            if f.startswith("${"):
+                continue
+            self.assertRegex(f, r"@sha256:[0-9a-f]{64}$", f)
+        self.assertIn("--require-hashes", df)
+        self.assertIn("USER 10001", df)
+        self.assertIn('io.vapt-squad.protocol="${VAPT_PROTOCOL}"', df)
+
 class TestPureFunctions(unittest.TestCase):
     def test_priority_rules(self):
         self.assertEqual(expected_priority(7.1, "MI4"), "Critical")

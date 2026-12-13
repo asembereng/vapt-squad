@@ -9,12 +9,15 @@ enforce that no High/Critical finding is still in Draft.
 from __future__ import annotations
 
 import argparse
+import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import authlib  # noqa: E402
+import sandboxlib  # noqa: E402
 from _common import (CHECK_OUTCOMES, CHECKS, PROOF_LEVELS, CONFIDENCES, DETECTED, EFFORTS, IMPACTS, NATURES, PRIORITIES,  # noqa: E402
                      PRIORITY_RANK, REQUIRED_KEYS, STATUSES, WINDOWS, cvss_band, expected_priority,
                      load_engagement, load_findings, scan_secrets, score_float)
@@ -22,10 +25,38 @@ from _common import (CHECK_OUTCOMES, CHECKS, PROOF_LEVELS, CONFIDENCES, DETECTED
 SEVERE = {"Critical-Silent", "Critical", "High"}
 
 
-def check_cvss(vector: str, score: float) -> list[str]:
+VECTOR_RX = r"^CVSS:4\.0/AV:[NALP]/AC:[LH]/AT:[NP]/PR:[NLH]/UI:[NPA]/VC:[HLN]/VI:[HLN]/VA:[HLN]/SC:[HLN]/SI:[HLN]/SA:[HLN]"
+
+
+def scores_in_toolbox(ws: Path, eng: dict, vectors: list[str]) -> dict:
+    """Compute CVSS 4.0 base scores with the toolbox's cvss package when it is not installed here."""
+    if (eng.get("sandbox") or {}).get("mode") not in sandboxlib.CONTAINER_MODES or not vectors:
+        return {}
+    rt = sandboxlib.find_runtime()
+    labels = sandboxlib.image_labels(rt, sandboxlib.image_ref((eng.get("sandbox") or {}).get("variant", "slim")))
+    if not rt.get("ok") or labels is None:
+        return {}
+    code = ("import json,sys\nfrom cvss import CVSS4\nout={}\nfor v in json.loads(sys.argv[1]):\n"
+            "    try: out[v]=float(CVSS4(v).base_score)\n    except Exception as e: out[v]=str(e)\nprint(json.dumps(out))")
+    argv = sandboxlib.run_args(rt, ws, eng, ["python3", "-c", code, json.dumps(vectors)], offline=True)
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=120)
+        return json.loads(p.stdout.strip().splitlines()[-1]) if p.returncode == 0 else {}
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return {}
+
+
+def check_cvss(vector: str, score: float, computed: dict | None = None) -> list[str]:
     msgs = []
-    if not re.match(r"^CVSS:4\.0/AV:[NALP]/AC:[LH]/AT:[NP]/PR:[NLH]/UI:[NPA]/VC:[HLN]/VI:[HLN]/VA:[HLN]/SC:[HLN]/SI:[HLN]/SA:[HLN]", vector or ""):
+    if not re.match(VECTOR_RX, vector or ""):
         msgs.append(f"cvss_vector is not a valid CVSS 4.0 base vector: {vector!r}")
+        return msgs
+    if computed and vector in computed:
+        calc = computed[vector]
+        if isinstance(calc, str):
+            msgs.append(f"cvss library could not parse vector: {calc}")
+        elif abs(calc - score) > 0.05:
+            msgs.append(f"cvss_score {score} does not match vector (computed {calc}, in the toolbox)")
         return msgs
     try:
         from cvss import CVSS4  # type: ignore
@@ -119,6 +150,8 @@ def main() -> int:
         have_cvss = True
     except ImportError:
         have_cvss = False
+    computed = {} if have_cvss else scores_in_toolbox(
+        ws, eng, sorted({str(f["meta"].get("cvss_vector", "")) for f in findings if re.match(VECTOR_RX, str(f["meta"].get("cvss_vector", "")))}))
 
     targets = [Path(x) for x in (eng.get("targets") or {}).get("local", [])]
     cred_terms = authlib.secret_terms(eng.get("auth") or {})
@@ -158,7 +191,7 @@ def main() -> int:
         if score < 0 or score > 10:
             E(f"cvss_score '{m.get('cvss_score')}' not a number 0–10")
         else:
-            for msg in check_cvss(str(m.get("cvss_vector", "")), score):
+            for msg in check_cvss(str(m.get("cvss_vector", "")), score, computed):
                 E(msg)
             impact, prio = m.get("impact"), m.get("priority")
             if impact in IMPACTS and prio in PRIORITIES:
@@ -288,8 +321,11 @@ def main() -> int:
             warnings.append(f"{len(missing)} finding(s) not yet translated to '{lang}': {', '.join(missing[:10])}")
 
     print(f"Checked {len(findings)} finding(s). Errors: {len(errors)}. Warnings: {len(warnings)}.")
-    if not have_cvss:
-        print("Note: 'cvss' package not installed; CVSS scores were checked for format only (pip install cvss).")
+    if not have_cvss and computed:
+        print("Note: CVSS scores were computed in the toolbox ('cvss' package not installed here).")
+    elif not have_cvss:
+        print("Note: 'cvss' package not installed; CVSS scores were checked for format only "
+              "(pip install cvss, or use --sandbox toolbox, which includes it).")
     for e in errors:
         print(f"ERROR   {e}")
     for w in warnings:

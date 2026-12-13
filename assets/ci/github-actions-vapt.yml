@@ -20,17 +20,24 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: asembereng/vapt-squad
-          ref: v1.4.3
+          ref: v1.5.0
           path: .claude/skills/vapt-squad
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with: { python-version: "3.12" }
-      - name: Install scanners and report libraries
-        run: pip install semgrep bandit pip-audit python-docx openpyxl cvss jsonschema
+      - name: Install report libraries
+        run: pip install python-docx openpyxl cvss jsonschema
+      # Scanners come from the signed vapt-squad toolbox image (Docker is preinstalled on GitHub runners).
+      # If the pull fails, preflight falls back to tools on the runner with build steps off, and the gate says so.
+      - name: Pull the scanner toolbox
+        continue-on-error: true
+        run: |
+          pip install semgrep bandit pip-audit
+          python .claude/skills/vapt-squad/scripts/toolbox.py pull
       - name: Preflight and workspace
         run: |
           S=.claude/skills/vapt-squad/scripts
           python $S/preflight.py --target . --mode diff --base origin/${{ github.base_ref }} \
-            --depth quick --engine single --fail-on high --lang en --format md --out ci-vapt/assessment || [ $? -eq 1 ]
+            --depth quick --engine single --fail-on high --lang en --format md --unattended --out ci-vapt/assessment || [ $? -eq 1 ]
           python $S/init_workspace.py --workspace ci-vapt
           python $S/diff_scope.py --workspace ci-vapt
           python $S/run_scanners.py --workspace ci-vapt --skip codeql

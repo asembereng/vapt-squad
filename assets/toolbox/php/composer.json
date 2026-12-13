@@ -1,0 +1,14 @@
+{
+    "name": "vapt-squad/toolbox-php",
+    "description": "PHP_CodeSniffer with the WordPress Coding Standards for the vapt-squad toolbox",
+    "license": "MIT",
+    "require": {
+        "squizlabs/php_codesniffer": "^3.13",
+        "wp-coding-standards/wpcs": "^3.2",
+        "dealerdirect/phpcodesniffer-composer-installer": "^1.0"
+    },
+    "config": {
+        "allow-plugins": { "dealerdirect/phpcodesniffer-composer-installer": true },
+        "sort-packages": true
+    }
+}

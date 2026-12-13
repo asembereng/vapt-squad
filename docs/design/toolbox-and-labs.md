@@ -1,6 +1,6 @@
 # Design: toolbox image, test labs and sealed mode
 
-Status: **proposal** for vapt-squad 1.5–1.7 · Comments welcome in issues or on the pull request.
+Status: 1.5 implemented (see `references/sandbox.md`); 1.6 and 1.7 are proposals · Comments welcome in issues.
 
 ## 1. Why
 
@@ -39,7 +39,7 @@ Three components, each usable on its own:
 
 | Component | What it is | Release |
 |---|---|---|
-| **Toolbox** | One image with every scanner the 14 technology packs name, a headless browser, the CVSS calculator and the report libraries. Agents call tools through `toolbox run`. | 1.5 |
+| **Toolbox** | One image with the scanners the technology packs name and the CVSS calculator (`slim`; the browser comes with labs). Agents call tools through `toolbox run`. | 1.5 |
 | **Labs** | Compose templates that build and run the target app with a database, seed synthetic data and create the test accounts from the `auth` block, on an internal network. | 1.6 |
 | **Sealed mode** | The agent itself runs inside the toolbox, with outbound traffic limited to the model API. For untrusted or client code. | 1.7 |
 
@@ -121,13 +121,13 @@ Limits stated in the documentation:
 
 ### Variants
 
-| | `slim` (target ≤ 1.6 GB) | `full` (target ≤ 4.5 GB) |
+| | `slim` (target ≤ 1.6 GB; 1.5.0 measures 1.8 GB on disk) | `full` (target ≤ 4.5 GB) |
 |---|---|---|
-| Runtime | Python 3.13 (venv), Node 22, git, jq | + Java 21, .NET SDK |
+| Runtime | Python 3.13 (venvs), Node and npm from Debian, PHP + Composer, git, jq | + Java 21, .NET SDK |
 | Code | Semgrep CE (engine), Bandit, gosec, PHP_CodeSniffer + WordPress standards | + CodeQL CLI (**off by default**, licence switch) |
-| Dependencies and secrets | Trivy, OSV-Scanner, gitleaks, pip-audit, govulncheck + Go toolchain, cargo-audit, cargo-deny, `npm audit`, `composer audit` | + OWASP Dependency-Check, `dotnet list package --vulnerable` |
-| Infrastructure | Checkov, hadolint, kube-linter | – |
-| Browser and proof | Playwright + Chromium, httpx, curl | – |
+| Dependencies and secrets | Trivy, OSV-Scanner, gitleaks, pip-audit, govulncheck + Go toolchain, cargo-audit, `npm audit`, `composer audit` (cargo-deny needs cargo, so it moves to `full`) | + OWASP Dependency-Check, `dotnet list package --vulnerable` |
+| Infrastructure | Checkov, hadolint | + kube-linter |
+| Browser and proof | curl (Playwright + Chromium arrive with labs in 1.6, when proof needs them) | – |
 | Scoring and reports | `cvss`, python-docx, openpyxl, pyyaml, jsonschema | – |
 | Offline data | – (downloaded on first use when allowed) | Trivy DB, OSV database snapshot, Dependency-Check data, refreshed each release |
 
@@ -247,7 +247,7 @@ Borrowed from Shannon: writable overlays on the read-only code mount, git worktr
 
 | Release | Scope |
 |---|---|
-| **1.5** | `--sandbox` choice prompt and recommendation rules; builds off by default in `none`; safer unattended fallback; toolbox `slim` (amd64 + arm64), `toolbox.py`, preflight and scanner integration, CVSS recomputed by script, CI build and signing |
+| **1.5** (shipped) | `--sandbox` choice prompt and recommendation rules; builds off by default in `none`; safer unattended fallback; toolbox `slim` (amd64 + arm64), `toolbox.py`, preflight and scanner integration, CVSS recomputed by script, CI build and signing |
 | **1.6** | Labs for Node, Django, FastAPI, Laravel, Spring Boot, Go; seed and canary data; snapshot/reset; P2/P3 proof workflow; benchmarks with labs |
 | **1.7** | Sealed mode with the host-side key proxy; optional gVisor/microVM runtime; `full` variant with offline databases; second-wave labs |
 
