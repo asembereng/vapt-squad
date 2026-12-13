@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>vapt-squad: an independent security assessment team for your AI coding agent</title>
+<meta name="description" content="vapt-squad is an open-source Agent Skill that runs a multi-agent VAPT engagement: a lead, 12 specialists and an independent validator, with guardrails in code, mission-aware severity and client-ready reports in English and French.">
+<link rel="canonical" href="https://asembereng.github.io/vapt-squad/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://asembereng.github.io/vapt-squad/">
+<meta property="og:title" content="vapt-squad: an independent security assessment team for your AI coding agent">
+<meta property="og:description" content="A lead, 12 specialists and an independent validator that must reproduce every serious finding. Guardrails in code, mission-aware severity, reports in English and French. MIT.">
+<meta property="og:image" content="https://asembereng.github.io/vapt-squad/assets/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#edf3f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1918" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/site.css">
+<script src="assets/js/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="progress" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="vapt-squad, back to top">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path class="shield" d="M16 2.5 4.5 7v8.2c0 7 4.8 12.4 11.5 14.3 6.7-1.9 11.5-7.3 11.5-14.3V7z"/><circle cx="16" cy="14.5" r="3.2" fill="#fff"/><circle cx="10.3" cy="11" r="1.9" fill="#fff" opacity=".8"/><circle cx="21.7" cy="11" r="1.9" fill="#fff" opacity=".8"/><circle cx="10.3" cy="18.6" r="1.9" fill="#fff" opacity=".8"/><circle cx="21.7" cy="18.6" r="1.9" fill="#fff" opacity=".8"/><path d="M12 12.2 14 13.4M20 12.2 18 13.4M12 17.4l2-1.2M20 17.4l-2-1.2" stroke="#fff" stroke-width="1.1" opacity=".8"/></svg>
+      vapt-squad
+    </a>
+    <nav aria-label="Sections">
+      <ul class="toc">
+        <li><a href="#overview">Overview</a></li>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="#severity">Severity</a></li>
+        <li><a href="#isolation">Isolation</a></li>
+        <li><a href="#results">Results</a></li>
+        <li><a href="#install">Install</a></li>
+        <li><a href="#compare">Compare</a></li>
+      </ul>
+    </nav>
+    <button class="icon-btn" id="theme" type="button" aria-label="Switch colour theme">
+      <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+      <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+    <a class="icon-btn" href="https://github.com/asembereng/vapt-squad" aria-label="Source code on GitHub">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
+  </div>
+</header>
+
+<!-- ===================================================================== hero -->
+<div class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div class="hero-text">
+      <a class="eyebrow" href="https://github.com/asembereng/vapt-squad/releases/tag/v1.5.0"><span class="dot"></span>v1.5.0 · optional isolated toolbox</a>
+      <h1><span class="w1">vapt-</span><span class="w2">squad</span></h1>
+      <p class="subtitle">An independent, multi-agent security assessment team for your AI coding agent. A lead plans the engagement, twelve specialists test, and an independent validator must reproduce every serious finding before it counts.</p>
+      <ul class="works" aria-label="Works in">
+        <li>Claude Code</li><li>OpenAI Codex</li><li>Gemini CLI</li><li>OpenCode</li><li>Cursor</li><li>GitHub Copilot</li>
+      </ul>
+      <nav class="actions" aria-label="Project links">
+        <a class="btn primary" href="#install">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+          Install
+        </a>
+        <a class="btn" href="https://github.com/asembereng/vapt-squad">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+          Code
+        </a>
+        <a class="btn" href="https://github.com/asembereng/vapt-squad/releases/latest">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>
+          Release
+        </a>
+        <a class="btn" href="#results">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+          Benchmarks
+        </a>
+      </nav>
+      <p class="notice">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>
+        <span>Authorised use only: assess systems you own or have written permission to test. MIT licensed, free and open source.</span>
+      </p>
+    </div>
+    <figure class="figure" aria-describedby="team-cap">
+      <svg class="team-svg" viewBox="22 22 528 366" role="img" aria-labelledby="team-t team-d">
+<title id="team-t">The vapt-squad team</title>
+<desc id="team-d">An engagement lead, A00, coordinates twelve specialists, A01 to A12. Their findings go to an independent validator, A13, before they reach the reports.</desc>
+<line class="spoke" x1="205" y1="205" x2="205.0" y2="55.0"/><line class="pulse d0" x1="205.0" y1="55.0" x2="205" y2="205"/><line class="spoke" x1="205" y1="205" x2="280.0" y2="75.1"/><line class="pulse d1" x1="280.0" y1="75.1" x2="205" y2="205"/><line class="spoke" x1="205" y1="205" x2="334.9" y2="130.0"/><line class="pulse d2" x1="334.9" y1="130.0" x2="205" y2="205"/><line class="spoke" x1="205" y1="205" x2="355.0" y2="205.0"/><line class="pulse d3" x1="355.0" y1="205.0" x2="205" y2="205"/><line class="spoke" x1="205" y1="205" x2="334.9" y2="280.0"/><line class="pulse d4" x1="334.9" y1="280.0" x2="205" y2="205"/><line class="spoke" x1="205" y1="205" x2="280.0" y2="334.9"/><line class="pulse d5" x1="280.0" y1="334.9" x2="205" y2="205"/><line class="spoke" x1="205" y1="205" x2="205.0" y2="355.0"/><line class="pulse d6" x1="205.0" y1="355.0" x2="205" y2="205"/><line class="spoke" x1="205" y1="205" x2="130.0" y2="334.9"/><line class="pulse d7" x1="130.0" y1="334.9" x2="205" y2="205"/><line class="spoke" x1="205" y1="205" x2="75.1" y2="280.0"/><line class="pulse d8" x1="75.1" y1="280.0" x2="205" y2="205"/><line class="spoke" x1="205" y1="205" x2="55.0" y2="205.0"/><line class="pulse d9" x1="55.0" y1="205.0" x2="205" y2="205"/><line class="spoke" x1="205" y1="205" x2="75.1" y2="130.0"/><line class="pulse d10" x1="75.1" y1="130.0" x2="205" y2="205"/><line class="spoke" x1="205" y1="205" x2="130.0" y2="75.1"/><line class="pulse d11" x1="130.0" y1="75.1" x2="205" y2="205"/>
+<path class="vlink" d="M243 197 C 380 160, 410 130, 470 120"/>
+<path class="vlink" d="M478 154 L 478 268"/>
+<g class="node" tabindex="0" data-id="A01" data-desc="Domain and business-logic integrity: maker-checker, self-approval, money and result flows." transform="translate(205.0 55.0)"><title>A01 Business logic</title><circle r="27"/><text class="id" text-anchor="middle" y="-1">A01</text><text class="role" text-anchor="middle" y="11">Business</text></g><g class="node" tabindex="0" data-id="A02" data-desc="Threat modelling and adversary emulation: who would attack, how, and what they want." transform="translate(280.0 75.1)"><title>A02 Threat model</title><circle r="27"/><text class="id" text-anchor="middle" y="-1">A02</text><text class="role" text-anchor="middle" y="11">Threat</text></g><g class="node" tabindex="0" data-id="A03" data-desc="Web and API testing: access control, injection, sessions, the OWASP Top 10 and API Top 10." transform="translate(334.9 130.0)"><title>A03 Web &amp; API</title><circle r="27"/><text class="id" text-anchor="middle" y="-1">A03</text><text class="role" text-anchor="middle" y="11">Web</text></g><g class="node" tabindex="0" data-id="A04" data-desc="White-box secure code review, with variant analysis across the codebase." transform="translate(355.0 205.0)"><title>A04 Code review</title><circle r="27"/><text class="id" text-anchor="middle" y="-1">A04</text><text class="role" text-anchor="middle" y="11">Code</text></g><g class="node" tabindex="0" data-id="A05" data-desc="Cryptography, PKI, signatures, SSO, MFA and identity flows." transform="translate(334.9 280.0)"><title>A05 Crypto &amp; identity</title><circle r="27"/><text class="id" text-anchor="middle" y="-1">A05</text><text class="role" text-anchor="middle" y="11">Crypto</text></g><g class="node" tabindex="0" data-id="A06" data-desc="Mobile apps and field devices: Flutter, Android, offline sync, device binding." transform="translate(280.0 334.9)"><title>A06 Mobile &amp; devices</title><circle r="27"/><text class="id" text-anchor="middle" y="-1">A06</text><text class="role" text-anchor="middle" y="11">Mobile</text></g><g class="node" tabindex="0" data-id="A07" data-desc="Cloud, infrastructure and network: Azure, Microsoft 365, containers, IaC." transform="translate(205.0 355.0)"><title>A07 Cloud &amp; infra</title><circle r="27"/><text class="id" text-anchor="middle" y="-1">A07</text><text class="role" text-anchor="middle" y="11">Cloud</text></g><g class="node" tabindex="0" data-id="A08" data-desc="Data integrity and forensics: audit trails, tamper evidence, reconciliation." transform="translate(130.0 334.9)"><title>A08 Data integrity</title><circle r="27"/><text class="id" text-anchor="middle" y="-1">A08</text><text class="role" text-anchor="middle" y="11">Data</text></g><g class="node" tabindex="0" data-id="A09" data-desc="Resilience and security operations: logging, alerting, backup, incident readiness." transform="translate(75.1 280.0)"><title>A09 Resilience</title><circle r="27"/><text class="id" text-anchor="middle" y="-1">A09</text><text class="role" text-anchor="middle" y="11">Resilience</text></g><g class="node" tabindex="0" data-id="A10" data-desc="Supply chain and DevSecOps: dependencies, CI/CD, secrets, build provenance." transform="translate(55.0 205.0)"><title>A10 Supply chain</title><circle r="27"/><text class="id" text-anchor="middle" y="-1">A10</text><text class="role" text-anchor="middle" y="11">Supply</text></g><g class="node" tabindex="0" data-id="A11" data-desc="Privacy and compliance: personal data, retention, indicative control mapping." transform="translate(75.1 130.0)"><title>A11 Privacy</title><circle r="27"/><text class="id" text-anchor="middle" y="-1">A11</text><text class="role" text-anchor="middle" y="11">Privacy</text></g><g class="node" tabindex="0" data-id="A12" data-desc="External surface and brand integrity: DNS, TLS, exposed services, look-alikes." transform="translate(130.0 75.1)"><title>A12 External surface</title><circle r="27"/><text class="id" text-anchor="middle" y="-1">A12</text><text class="role" text-anchor="middle" y="11">External</text></g>
+<g class="node lead" tabindex="0" data-id="A00" data-desc="Engagement lead: runs preflight, plans the engagement, assigns the team, tracks coverage and writes the reports." transform="translate(205 205)"><title>A00 Engagement lead</title><circle r="38"/><text class="id" text-anchor="middle" y="-2">A00</text><text class="role" text-anchor="middle" y="12">Lead</text></g>
+<g class="node val" tabindex="0" data-id="A13" data-desc="Independent validator: applies the ten checks to every finding and reproduces each High and Critical one, optionally on a different AI model." transform="translate(478 120)"><title>A13 Independent validator</title><circle r="33"/><text class="id" text-anchor="middle" y="-2">A13</text><text class="role" text-anchor="middle" y="11">Validator</text></g>
+<g transform="translate(418 270)"><rect class="out" width="120" height="96" rx="10"/><text class="out-t" x="60" y="24" text-anchor="middle" font-weight="700">Reports</text><text class="out-t" x="60" y="44" text-anchor="middle">EN · FR</text><text class="out-t" x="60" y="62" text-anchor="middle">Word · PDF · Excel</text><text class="out-t" x="60" y="80" text-anchor="middle">SARIF · JSON</text></g>
+</svg>
+      <p class="role-tip" id="role-tip" aria-live="polite"><b>A00</b>Point at or tab to a role to see what it does.</p>
+      <figcaption class="fig-cap" id="team-cap">Findings flow from the specialists to the lead, then through the independent validator before any report is written.</figcaption>
+    </figure>
+  </div>
+</div>
+
+<main id="main">
+
+<!-- ===================================================================== overview -->
+<section id="overview">
+  <div class="wrap">
+    <span class="kicker">At a glance</span>
+    <div class="prose reveal">
+      <h2>Not a hacking assistant: an assurance engagement</h2>
+      <p class="lead">Most AI security tools find bugs. Clients, auditors and regulators need more than a list of leads: they need to know what was tested, what was proven, what it means for their mission, and what was not covered. vapt-squad runs inside the coding agent you already use and produces that kind of result.</p>
+    </div>
+    <div class="cards reveal">
+      <article class="card">
+        <h3><span class="num">1</span>A team, not one agent</h3>
+        <p>An engagement lead (A00) plans the work and runs up to twelve specialists, from business logic to supply chain. Files coordinate the team, so it works in single-agent tools too.</p>
+      </article>
+      <article class="card">
+        <h3><span class="num">2</span>Checked before it counts</h3>
+        <p>Every finding passes ten written checks. High and Critical findings are reproduced by an independent validator (A13), optionally on a <strong>different AI model</strong>.</p>
+      </article>
+      <article class="card">
+        <h3><span class="num">3</span>Guardrails in code</h3>
+        <p>A scope gate, kill switch, tamper-evident evidence chain and prompt-injection tripwire run on every action, not just in the prompt. Production is treated as evidence, read-only.</p>
+      </article>
+    </div>
+    <div class="stats reveal" role="list">
+      <div class="stat" role="listitem"><span class="v">14</span><span class="l">roles: a lead, twelve specialists and an independent validator</span></div>
+      <div class="stat" role="listitem"><span class="v">14</span><span class="l">technology packs, from Django and Go to Microsoft 365 and IaC</span></div>
+      <div class="stat" role="listitem"><span class="v">9</span><span class="l">sector profiles that set mission impact, plus an elections annex</span></div>
+      <div class="stat" role="listitem"><span class="v">2</span><span class="l">report languages, English and French, in Word, PDF and Markdown</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== motivation -->
+<section class="alt">
+  <div class="wrap">
+    <span class="kicker">Why it exists</span>
+    <div class="prose reveal">
+      <h2>Three ways AI security reviews fail their readers</h2>
+      <p class="lead">Each failure is quiet: the report looks complete, and nobody notices until a finding turns out not to exist, an untested area turns out to matter, or a "Medium" turns out to move money.</p>
+    </div>
+    <div class="cards reveal">
+      <article class="card">
+        <span class="big">Invented</span>
+        <h3>Findings that cannot be found</h3>
+        <p>Plausible file and line references that do not exist, or flaws that are unreachable in production, presented with the same confidence as real ones.</p>
+        <span class="fix">Locations are checked against the code; the validator rejects anything that fails one of ten checks</span>
+      </article>
+      <article class="card">
+        <span class="big">Silent</span>
+        <h3>Gaps shown as passes</h3>
+        <p>A scanner that was missing, a login that never worked, an area nobody looked at: absent from the report, so the reader assumes it was fine.</p>
+        <span class="fix">A coverage matrix lists every blank; an incomplete run is never reported as clean</span>
+      </article>
+      <article class="card">
+        <span class="big">Mis-rated</span>
+        <h3>Severity blind to the mission</h3>
+        <p>A clerk approving their own payment scores CVSS 7. For a payroll system, that is the worst thing that can happen.</p>
+        <span class="fix">CVSS 4.0 plus a sector mission-impact rating; the higher band wins</span>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== how -->
+<section id="how">
+  <div class="wrap">
+    <span class="kicker">How it works</span>
+    <div class="prose reveal">
+      <h2>From one sentence to a client-ready report</h2>
+      <p class="lead">Ask in plain language, or with flags. The lead agent turns the request into an engagement and runs it end to end.</p>
+    </div>
+    <ol class="pipeline reveal">
+      <li><b>Preflight</b><span>Resolves options, detects the stack, checks authorisation and stops on unsafe choices.</span></li>
+      <li><b>Plan and team</b><span>Threat model, test plan, coverage matrix and the specialists the stack needs.</span></li>
+      <li><b>Test</b><span>Specialists review code and test within scope; scanners give leads, not findings.</span></li>
+      <li><b>Cross-check</b><span>A second agent reviews each finding against the ten checks.</span></li>
+      <li class="gate"><b>Validate</b><span>A13 reproduces every High and Critical, optionally on another model.</span></li>
+      <li><b>Report</b><span>Executive and technical reports, register, SARIF, roadmap and retest plan.</span></li>
+    </ol>
+
+    <div class="two">
+      <div class="reveal">
+        <h3>The ten checks every finding must pass</h3>
+        <p class="muted">Each check is recorded as pass, fail, unknown or not applicable. One fail rejects the finding; an unknown keeps it in draft. The proof level says how well it is proven, not how severe it is.</p>
+        <ul class="checks">
+          <li>The code exists at the cited location</li>
+          <li>An attacker controls the input</li>
+          <li>It is reachable in production</li>
+          <li>No mitigation already stops it</li>
+          <li>It is not a hypothetical misuse</li>
+          <li>It reproduces</li>
+          <li>The consequence is real</li>
+          <li>The severity is justified</li>
+          <li>It is not a duplicate</li>
+          <li>The claims match the evidence</li>
+        </ul>
+        <h3 class="gap">Proof levels</h3>
+        <div class="levels">
+          <div><b>P0</b>Suspected: a pattern or scanner hit</div>
+          <div><b>P1</b>Traced from input to flaw in code</div>
+          <div><b>P2</b>Behaviour seen on a local copy</div>
+          <div><b>P3</b>Impact shown on a canary record</div>
+          <div><b>P4</b>Full attack chain shown</div>
+        </div>
+      </div>
+      <div class="reveal">
+        <h3>Ask the way you work</h3>
+        <div class="code"><button class="copy" type="button" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button><pre><code>Run a security assessment of this repo before go-live.
+It's a payroll SaaS; report in English and French.</code></pre></div>
+        <div class="code"><button class="copy" type="button" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button><pre><code>/vapt-squad ./src --profile fintech --depth deep --lang en,fr
+/vapt-squad ./src --dry-run          <span class="c"># plan, team and tests only</span>
+/vapt-squad . --mode diff --base origin/main   <span class="c"># review a pull request</span></code></pre></div>
+        <details class="more">
+          <summary>What preflight stops or asks about</summary>
+          <div>
+            <p class="small">It <strong>stops</strong> on, for example: testing a hosted system without an authorisation reference, active testing against production, a credential written into a config file, or a sandbox option that cannot run on this machine. It <strong>asks you to confirm</strong> risky choices such as a quick scan of a payments system, and asks how the run should be isolated.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== severity -->
+<section id="severity" class="alt">
+  <div class="wrap">
+    <span class="kicker">Severity</span>
+    <div class="two">
+      <div class="reveal">
+        <h2>Severity that understands what the system is for</h2>
+        <p class="lead">Every finding gets a CVSS 4.0 vector, checked automatically, and a mission-impact rating from MI0 to MI4 defined for the client's sector. Its priority is the higher of the two.</p>
+        <p>An MI4 flaw that a realistic adversary could exploit is Critical whatever its CVSS score. If existing controls would not even detect it, it is labelled <strong>Critical – Silent</strong> and listed first in every report.</p>
+        <ul class="tags" aria-label="Sector profiles">
+          <li>gov-critical</li><li>gov-finance</li><li>fintech</li><li>health</li><li>ngo-donor</li><li>enterprise</li><li>saas</li><li>web-commerce</li><li>generic</li><li>+ elections annex</li>
+        </ul>
+      </div>
+      <div class="sev reveal" aria-label="Example finding rating">
+        <div class="sev-head"><span>F-014 · payroll/views.py:42#approve</span><span>profile: fintech</span></div>
+        <div class="sev-body">
+          <div class="sev-row"><span class="k">Finding</span><span>The clerk who creates a payment batch can also approve it</span><span></span></div>
+          <div class="sev-row"><span class="k">CVSS 4.0</span><span><code class="wrap">CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N</code></span><span class="pill high">7.1 High</span></div>
+          <div class="sev-row"><span class="k">Mission impact</span><span>MI4: integrity of the core outcome (money moved)</span><span class="pill crit">Critical</span></div>
+          <div class="sev-row"><span class="k">Detection</span><span>No alert or second review would catch it</span><span class="pill crit">Silent</span></div>
+          <div class="sev-row"><span class="k">Priority</span><span><strong>Critical – Silent</strong>: listed first, fix before go-live</span><span class="pill crit">Fix first</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== guardrails -->
+<section id="guardrails">
+  <div class="wrap">
+    <span class="kicker">Guardrails</span>
+    <div class="prose reveal">
+      <h2>Enforced on every action, not just requested in a prompt</h2>
+      <p class="lead">In Claude Code the guardrails run as hooks before each tool call; in other tools, through a wrapper the agents must use. Each control below is code you can read.</p>
+    </div>
+    <div class="table-wrap reveal">
+      <table>
+        <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Scope gate</strong></td><td>Blocks hosts, paths and networks outside the engagement, cloud metadata addresses, and files on the avoid list.</td></tr>
+          <tr><td><strong>Production is evidence</strong></td><td>Production systems are read-only; findings there are evidence of exploitation, never a place to test.</td></tr>
+          <tr><td><strong>Kill switch and end date</strong></td><td>One file stops every agent; the engagement stops itself when its authorised window ends.</td></tr>
+          <tr><td><strong>Evidence chain</strong></td><td>Every command and its output is recorded in a hash chain that anyone can verify, with credentials masked.</td></tr>
+          <tr><td><strong>Injection tripwire</strong></td><td>Instructions found in code, pages or tool output are treated as data, logged and never followed.</td></tr>
+          <tr><td><strong>Build-step rule</strong></td><td>Without a container, the target's own install and build steps never run on your machine unless you allow them.</td></tr>
+          <tr><td><strong>Credentials by name only</strong></td><td>Logins use environment variable names; a literal password in the config stops the run.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== isolation -->
+<section id="isolation" class="alt">
+  <div class="wrap">
+    <span class="kicker">Isolation · new in v1.5.0</span>
+    <div class="prose reveal">
+      <h2>Containers are optional. You choose, after an explanation.</h2>
+      <p class="lead">Preflight checks your machine and recommends an option based on <strong>who wrote the code</strong>. Nothing is downloaded or started without your agreement; in CI the run falls back to the safer option and says so.</p>
+    </div>
+    <div class="cards four reveal">
+      <article class="card mode">
+        <span class="flag">--sandbox none</span>
+        <h3>No containers</h3>
+        <p class="small">Tools on your machine run directly. Steps that would execute the target's own code stay off unless you pass <code>--allow-builds</code>.</p>
+        <span class="state"><span class="pill ok">Available</span></span>
+      </article>
+      <article class="card mode rec">
+        <span class="flag">--sandbox toolbox</span>
+        <h3>Toolbox</h3>
+        <p class="small">Every scanner in a locked-down container that sees the code read-only and none of your files, keys or credentials. amd64 and arm64.</p>
+        <span class="state"><span class="pill ok">Available</span></span>
+      </article>
+      <article class="card mode soon">
+        <span class="flag">--sandbox lab</span>
+        <h3>Lab</h3>
+        <p class="small">A throwaway running copy of the app with synthetic data and canary records, so findings can be proven safely.</p>
+        <span class="state"><span class="pill na">Planned · 1.6</span></span>
+      </article>
+      <article class="card mode soon">
+        <span class="flag">--sandbox sealed</span>
+        <h3>Sealed</h3>
+        <p class="small">The agent itself isolated; your AI key stays in a proxy outside the container, which allows only the AI service.</p>
+        <span class="state"><span class="pill na">Planned · 1.7</span></span>
+      </article>
+    </div>
+    <div class="two">
+      <div class="reveal">
+        <h3>What every toolbox run gets</h3>
+        <ul class="checks">
+          <li>Target mounted read-only</li>
+          <li>Only the assessment folder writable</li>
+          <li>Runs as your own user ID</li>
+          <li>Read-only root filesystem</li>
+          <li>No Linux capabilities</li>
+          <li><code>no-new-privileges</code></li>
+          <li>Default system-call filter on</li>
+          <li>No home folder, keys or Docker socket</li>
+        </ul>
+      </div>
+      <div class="reveal">
+        <h3>Check your machine</h3>
+        <div class="code"><button class="copy" type="button" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button><pre><code>python scripts/toolbox.py doctor   <span class="c"># runtime, image, tools</span>
+python scripts/toolbox.py pull     <span class="c"># download and verify (cosign)</span>
+python scripts/toolbox.py build    <span class="c"># or build it locally</span></code></pre></div>
+        <p class="small muted">Images are only published by the project's release workflow, with a vulnerability gate, SBOM, provenance and a keyless signature. Until the first image is published, <code>build</code> makes it on your machine in a few minutes. <a href="https://github.com/asembereng/vapt-squad/blob/main/references/sandbox.md">How isolation works</a> · <a href="https://github.com/asembereng/vapt-squad/blob/main/docs/design/toolbox-and-labs.md">design and threat model</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== results -->
+<section id="results">
+  <div class="wrap">
+    <span class="kicker">Results</span>
+    <div class="prose reveal">
+      <h2>Measured on deliberately vulnerable sample apps</h2>
+      <p class="lead">Every technology pack ships a small app with planted issues (123 across 14 apps). Runs are blind: the agents never see the answer key. The results below are every run so far, including the ones that exposed weaknesses we then fixed.</p>
+    </div>
+    <div class="chart-card reveal">
+      <div class="chart-top">
+        <h3 id="chart-title">Planted issues found, per run</h3>
+        <div class="tool-btns">
+          <button class="tbtn" type="button" id="replay">Replay</button>
+          <button class="tbtn" type="button" id="toggle-data" aria-expanded="false" aria-controls="data-table">View data</button>
+        </div>
+      </div>
+      <ul class="legend" id="legend" aria-label="Filter by sample app"></ul>
+      <div class="chart-wrap"><div id="chart" role="img" aria-labelledby="chart-title" aria-describedby="chart-desc"></div><div class="chart-tip" id="tip" role="presentation"></div></div>
+      <p class="fig-cap" id="chart-desc">Claude Opus 5.5, one engine, standard depth. Each bar is one run; the label gives found / planted. The Go v1.4.3 run is scored automatically at 9/11; on review, all 11 were reported, two under related CWEs, and one planted issue was itself wrong and rightly rejected by the validator.</p>
+      <div class="table-wrap data-table" id="data-table" hidden>
+        <table>
+          <thead><tr><th>Version</th><th>App</th><th>Found</th><th>Severity within one band</th><th>Minutes</th><th>Cost (USD)</th><th>Notes</th></tr></thead>
+          <tbody id="data-rows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="cards reveal">
+      <article class="card"><h3><span class="num">→</span>What the misses taught us</h3><p>Early sample apps had no routes, so the validator correctly refused to call findings reachable. The fixtures were fixed, not the validator.</p></article>
+      <article class="card"><h3><span class="num">→</span>Severity agreement</h3><p>Across all runs, about 31 of 37 technical severities matched the reference band exactly and 35 of 37 were within one band.</p></article>
+      <article class="card"><h3><span class="num">→</span>Next</h3><p>Runs on the remaining eleven packs, cross-model validation, and a published benchmark on a real open-source application.</p></article>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== outputs -->
+<section id="outputs" class="alt">
+  <div class="wrap">
+    <span class="kicker">Deliverables</span>
+    <div class="two">
+      <div class="reveal">
+        <h2>What you get in <code>assessment/final/</code></h2>
+        <ul class="outputs">
+          <li><span class="ic">EXE</span><div><b>Executive report</b><span>Four to eight pages: opinion (Ready, Conditional or Not ready), Critical – Silent items first, roadmap. English and French.</span></div></li>
+          <li><span class="ic">TEC</span><div><b>Technical report</b><span>Every finding with evidence, proof level, the exact fix for your stack, a workaround, owner, deadline and retest.</span></div></li>
+          <li><span class="ic">XLS</span><div><b>Findings register</b><span>Excel and JSON, ready for tracking and audit.</span></div></li>
+          <li><span class="ic">SRF</span><div><b>SARIF</b><span>For GitHub code scanning, with stable fingerprints across runs.</span></div></li>
+          <li><span class="ic">MAP</span><div><b>Coverage and compliance map</b><span>What was and was not tested; indicative OWASP, ASVS, ISO 27001, PCI DSS and ATT&amp;CK mapping.</span></div></li>
+          <li><span class="ic">PR</span><div><b>Pull-request gate</b><span><code>--mode diff</code> for CI; exits non-zero on new High findings or an incomplete assessment.</span></div></li>
+        </ul>
+      </div>
+      <div class="sev finding reveal" aria-label="Example finding header">
+        <div class="h"><span>F-021 · Validated</span><span class="pill crit">Critical</span></div>
+        <dl>
+          <dt>type</dt><dd>vulnerability (not exploitation)</dd>
+          <dt>location</dt><dd>payroll/approvals.py:88-104#approve_batch</dd>
+          <dt>cwe</dt><dd>CWE-863 Incorrect authorization</dd>
+          <dt>cvss_vector</dt><dd>CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N (7.1)</dd>
+          <dt>mission_impact</dt><dd>MI4 (fintech)</dd>
+          <dt>proof_level</dt><dd>P2 behaviour seen on a local copy</dd>
+          <dt>checks</dt><dd>10 / 10 pass or n/a</dd>
+          <dt>validated_by</dt><dd>A13 on a second model</dd>
+          <dt>fix</dt><dd>Require approver ≠ creator in the service layer; add a database constraint and an alert</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== install -->
+<section id="install">
+  <div class="wrap">
+    <span class="kicker">Install</span>
+    <div class="prose reveal">
+      <h2>One command for every agent on your machine</h2>
+      <p class="lead">Python 3.9 or later. Scanners are optional: missing ones become coverage gaps, or the toolbox image provides them all.</p>
+    </div>
+    <div class="reveal">
+      <div class="tabs" role="tablist" aria-label="Install methods">
+        <button class="tab" role="tab" id="t-npx" aria-controls="p-npx" aria-selected="true">npx</button>
+        <button class="tab" role="tab" id="t-cc" aria-controls="p-cc" aria-selected="false" tabindex="-1">Claude Code plugin</button>
+        <button class="tab" role="tab" id="t-sk" aria-controls="p-sk" aria-selected="false" tabindex="-1">Agent Skills CLI</button>
+        <button class="tab" role="tab" id="t-man" aria-controls="p-man" aria-selected="false" tabindex="-1">Manual</button>
+      </div>
+      <div class="panel" role="tabpanel" id="p-npx" aria-labelledby="t-npx">
+        <div class="code"><button class="copy" type="button" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button><pre><code>npx github:asembereng/vapt-squad install            <span class="c"># user-wide, detected agents</span>
+npx github:asembereng/vapt-squad install --project  <span class="c"># this repository only</span>
+npx github:asembereng/vapt-squad install --agent claude,codex --hooks
+npx github:asembereng/vapt-squad doctor             <span class="c"># check Python, packages, scanners</span></code></pre></div>
+      </div>
+      <div class="panel" role="tabpanel" id="p-cc" aria-labelledby="t-cc" hidden>
+        <div class="code"><button class="copy" type="button" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button><pre><code>/plugin install vapt-squad --marketplace asembereng/vapt-squad</code></pre></div>
+        <p class="small muted">Includes the guardrail hooks, so the scope gate and evidence chain are on without extra setup. On older versions: <code>/plugin marketplace add asembereng/vapt-squad</code>, then <code>/plugin install vapt-squad@vapt-squad</code>.</p>
+      </div>
+      <div class="panel" role="tabpanel" id="p-sk" aria-labelledby="t-sk" hidden>
+        <div class="code"><button class="copy" type="button" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button><pre><code>npx skills add asembereng/vapt-squad</code></pre></div>
+      </div>
+      <div class="panel" role="tabpanel" id="p-man" aria-labelledby="t-man" hidden>
+        <p class="small">Download <code>vapt-squad.skill</code> from the <a href="https://github.com/asembereng/vapt-squad/releases/latest">latest release</a> (checksums in <code>SHA256SUMS</code>) and unzip it into your tool's skills folder:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Tool</th><th>User-wide</th><th>Project</th></tr></thead>
+            <tbody>
+              <tr><td>Claude Code</td><td><code>~/.claude/skills/</code></td><td><code>.claude/skills/</code></td></tr>
+              <tr><td>OpenAI Codex</td><td><code>~/.codex/skills/</code></td><td><code>.agents/skills/</code></td></tr>
+              <tr><td>Gemini CLI</td><td><code>~/.gemini/skills/</code></td><td><code>.gemini/skills/</code></td></tr>
+              <tr><td>OpenCode</td><td><code>~/.config/opencode/skills/</code></td><td><code>.agents/skills/</code></td></tr>
+              <tr><td>Cursor</td><td><code>~/.cursor/skills/</code></td><td><code>.agents/skills/</code></td></tr>
+              <tr><td>GitHub Copilot</td><td>–</td><td><code>.github/skills/</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== compare -->
+<section id="compare" class="alt">
+  <div class="wrap">
+    <span class="kicker">How it compares</span>
+    <div class="prose reveal">
+      <h2>Built for a different job</h2>
+      <p class="lead">Autonomous pentest tools excel at driving a browser and proving exploits end to end. vapt-squad aims at an independent, auditable assessment with team validation, mission-aware severity and client-ready reporting, and it can sit alongside them.</p>
+    </div>
+    <div class="table-wrap reveal">
+      <table class="cmp">
+        <thead><tr><th></th><th>vapt-squad</th><th>Shannon</th><th>Strix</th><th>PentAGI</th><th>Trail of Bits skills</th></tr></thead>
+        <tbody>
+          <tr><td>Lead agent + specialist team</td><td class="y">✓ 14 roles</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="no">–</td></tr>
+          <tr><td>Independent validator</td><td class="y">✓</td><td class="p"><span class="half" role="img" aria-label="partial"></span></td><td class="p"><span class="half" role="img" aria-label="partial"></span></td><td class="no">–</td><td class="no">–</td></tr>
+          <tr><td>Validator on a different model</td><td class="y">✓</td><td class="no">–</td><td class="no">–</td><td class="no">–</td><td class="no">–</td></tr>
+          <tr><td>Runs inside several agent tools</td><td class="y">✓</td><td class="no">n/a</td><td class="no">n/a</td><td class="no">n/a</td><td class="p"><span class="half" role="img" aria-label="partial"></span></td></tr>
+          <tr><td>Guardrails enforced per action</td><td class="y">✓</td><td class="no">–</td><td class="no">–</td><td class="no">–</td><td class="no">–</td></tr>
+          <tr><td>Tamper-evident evidence chain</td><td class="y">✓</td><td class="no">–</td><td class="no">–</td><td class="no">–</td><td class="no">–</td></tr>
+          <tr><td>Exploits proven in a sandbox</td><td class="p"><span class="half" aria-hidden="true"></span> safe proof</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="no">–</td></tr>
+          <tr><td>Sector profiles + mission impact</td><td class="y">✓</td><td class="no">–</td><td class="no">–</td><td class="no">–</td><td class="no">–</td></tr>
+          <tr><td>No-silent-gaps coverage matrix</td><td class="y">✓</td><td class="no">–</td><td class="no">–</td><td class="no">–</td><td class="no">–</td></tr>
+          <tr><td>CI gate + SARIF</td><td class="y">✓</td><td class="y">✓</td><td class="y">✓</td><td class="p"><span class="half" role="img" aria-label="partial"></span></td><td class="y">✓</td></tr>
+          <tr><td>Reports in English and French, Word and Excel</td><td class="y">✓</td><td class="no">–</td><td class="no">–</td><td class="no">–</td><td class="no">–</td></tr>
+          <tr><td>Licence</td><td>MIT</td><td>AGPL-3.0</td><td>Apache-2.0</td><td>MIT</td><td>CC BY-SA 4.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small muted">✓ yes · <span class="half" aria-hidden="true"></span> partial · – not documented or not offered. Based on each project's public documentation as of December 2026; <a href="https://github.com/asembereng/vapt-squad#how-it-compares">full table with more projects</a>. Corrections welcome via issues.</p>
+  </div>
+</section>
+
+<!-- ===================================================================== responsible use -->
+<section id="responsible">
+  <div class="wrap">
+    <div class="callout reveal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 3.5 6v6c0 5.2 3.6 8.9 8.5 10 4.9-1.1 8.5-4.8 8.5-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
+      <div>
+        <h3>Responsible use</h3>
+        <p>Assess only systems you own or have written permission to test. Testing a hosted system needs an authorisation reference; client and third-party code needs the owner's consent. Production is evidence: vapt-squad reads it, never attacks it. The reports are an independent assessment, not a certification.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== cite -->
+<section id="cite" class="alt">
+  <div class="wrap">
+    <span class="kicker">Cite or reference</span>
+    <div class="two">
+      <div class="reveal">
+        <h2>Open source, MIT</h2>
+        <p>Issues, technology packs and sample apps are welcome. Each pack follows a template: detection rules, tools, mandatory coverage, common flaws with fixes, and a vulnerable sample app with an answer key.</p>
+        <p><a class="btn" href="https://github.com/asembereng/vapt-squad/blob/main/CONTRIBUTING.md">Contributing guide</a></p>
+      </div>
+      <div class="code reveal"><button class="copy" type="button" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button><pre><code>@software{vapt_squad,
+  author  = {Jarju, Momodou Lamin},
+  title   = {vapt-squad: an independent multi-agent
+             security assessment skill for AI coding agents},
+  version = {1.5.0},
+  year    = {2026},
+  url     = {https://github.com/asembereng/vapt-squad},
+  license = {MIT}
+}</code></pre></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>vapt-squad v1.5.0 · MIT · by <a href="https://github.com/asembereng">Asembereng</a></span>
+    <span>This page loads nothing from third parties: no fonts, trackers or analytics. <a href="https://github.com/asembereng/vapt-squad/tree/main/site">Page source</a></span>
+  </div>
+</footer>
+<a class="icon-btn top-link" href="#top" aria-label="Back to top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></a>
+<script src="assets/js/data.js" defer></script>
+<script src="assets/js/main.js" defer></script>
+</body>
+</html>
