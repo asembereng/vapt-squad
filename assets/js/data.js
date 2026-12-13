@@ -65,5 +65,16 @@ window.VAPT_RESULTS = [
   "minutes": "20",
   "cost": "5.92",
   "note": "Rerun with reference CVSS vectors set before the run"
+ },
+ {
+  "version": "1.6.0",
+  "pack": "django",
+  "packLabel": "Django",
+  "planted": 8,
+  "found": 7,
+  "sevWithin": "7/7",
+  "minutes": "28",
+  "cost": "7.20",
+  "note": "First lab run: 3 findings proven on canary records and 2 shown on the lab, against all P1 in earlier runs"
  }
 ];
