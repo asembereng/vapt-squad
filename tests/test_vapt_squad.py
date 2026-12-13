@@ -771,12 +771,13 @@ class TestSandbox(unittest.TestCase):
 
     def test_own_buildable_code_ideal_is_lab(self):
         self.fake_runtime()
-        r = self.sb.assess("ours", [self.app], requested="toolbox")
+        r = self.sb.assess("ours", [self.app], requested="toolbox", stacks=["django"])
         self.assertEqual((r["mode"], r["ideal"]), ("toolbox", "lab"))
         self.assertTrue(r["allow_builds"])
         self.assertEqual(r["stop"], [])
 
     def test_planned_and_unavailable_modes_stop(self):
+        self.assertIn("S11", [x[0] for x in self.sb.assess("ours", [self.app], requested="sealed", probe=False)["stop"]])
         self.assertIn("S11", [x[0] for x in self.sb.assess("ours", [self.app], requested="lab", probe=False)["stop"]])
         self.assertIn("S11", [x[0] for x in self.sb.assess("ours", [self.app], requested="toolbox", probe=False)["stop"]])
         self.fake_runtime(proto="0")
@@ -875,12 +876,170 @@ class TestSandbox(unittest.TestCase):
         df = (ROOT / "assets" / "toolbox" / "Dockerfile").read_text()
         froms = re.findall(r"^FROM\s+(\S+)", df, re.M) + re.findall(r"^ARG DEBIAN_IMAGE=(\S+)", df, re.M)
         for f in froms:
-            if f.startswith("${"):
+            if f.startswith("${") or f in ("slim",):
                 continue
             self.assertRegex(f, r"@sha256:[0-9a-f]{64}$", f)
         self.assertIn("--require-hashes", df)
         self.assertIn("USER 10001", df)
         self.assertIn('io.vapt-squad.protocol="${VAPT_PROTOCOL}"', df)
+
+
+class TestLabs(unittest.TestCase):
+    """Lab detection, accounts, filtered copy and secret handling (no container runtime needed)."""
+
+    def setUp(self):
+        import lab
+        self.lab = lab
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_detects_benchmark_apps(self):
+        d = self.lab.detect(ROOT / "benchmarks" / "fixtures" / "django")
+        self.assertEqual((d["stack"], d["settings"], d["app_dir"]), ("django", "scholarships.settings", "."))
+        self.assertEqual(self.lab.detect(ROOT / "benchmarks" / "fixtures" / "laravel")["stack"], "laravel")
+        self.assertIsNone(self.lab.detect(ROOT / "benchmarks" / "fixtures" / "dotnet"))
+
+    def test_detects_smoke_apps_ports_and_databases(self):
+        base = ROOT / "tests" / "labs"
+        got = {d: self.lab.detect(base / d) for d in ("node", "python", "spring", "go", "rust")}
+        self.assertEqual({d: g["stack"] for d, g in got.items()},
+                         {"node": "node", "python": "fastapi", "spring": "spring", "go": "go", "rust": "rust"})
+        self.assertEqual(got["node"]["services"], ["postgres"])
+        self.assertEqual(got["python"]["app_module"], "app.main:app")
+        self.assertEqual(got["rust"]["port"], 8080)
+        self.assertEqual(got["go"]["port"], 8000)
+        self.assertEqual(got["rust"]["bin"], "lab-smoke-rust")
+        for d in got:
+            self.assertTrue((base / d / "vapt-lab-seed-http.py").exists())
+
+    def test_service_detection(self):
+        app = self.tmp / "svc"
+        app.mkdir()
+        (app / "package.json").write_text('{"dependencies": {"express": "^4", "ioredis": "^5", "mongoose": "^8"}}')
+        self.assertEqual(self.lab.detect_services(app, []), ["redis", "mongo"])
+        (app / "package.json").write_text('{"dependencies": {"express": "^4", "pgx-not-a-driver": "1"}}')
+        self.assertEqual(self.lab.detect_services(app, []), [])
+
+    def test_accounts_default_and_from_auth(self):
+        acc = self.lab.accounts_for({})
+        self.assertEqual([a["key"] for a in acc], ["ADMIN", "USER_1", "USER_2"])
+        self.assertEqual([a["org"] for a in acc], [1, 1, 2])
+        self.assertTrue(acc[0]["admin"])
+        self.assertEqual(acc[2]["canary"], "CANARY-USER-2-0001")
+        self.assertGreaterEqual(len(acc[1]["password"]), 20)
+        acc = self.lab.accounts_for({"auth": {"accounts": [{"role": "clerk"}, {"role": "clerk"}, {"role": "approver"}]}})
+        self.assertEqual([a["key"] for a in acc], ["CLERK_1", "CLERK_2", "APPROVER"])
+
+    def test_filtered_copy_leaves_secrets_out(self):
+        src = self.tmp / "app"
+        (src / ".git").mkdir(parents=True)
+        (src / "venv").mkdir()
+        (src / "venv" / "pyvenv.cfg").write_text("x")
+        (src / "env2").mkdir()
+        (src / "env2" / "pyvenv.cfg").write_text("x")
+        for f in (".env", ".env.production", "server.key", "db.sqlite3", "id_rsa", "manage.py", ".env.example"):
+            (src / f).write_text("x")
+        left = self.lab.build_context(src, {"stack": "django"}, self.tmp / "ctx")
+        kept = {p.name for p in (self.tmp / "ctx").iterdir()}
+        self.assertIn("manage.py", kept)
+        self.assertIn(".env.example", kept)
+        for f in (".git", "venv", "env2", ".env", ".env.production", "server.key", "db.sqlite3", "id_rsa"):
+            self.assertNotIn(f, kept, f)
+        self.assertTrue((self.tmp / "ctx" / ".vapt-lab" / "Dockerfile").exists())
+        self.assertIn(".env", left)
+
+    def test_lab_env_and_redaction_terms(self):
+        ws = self.tmp / "ws"
+        (ws / "assessment" / "lab").mkdir(parents=True)
+        (ws / "assessment" / "lab" / "accounts.json").write_text(json.dumps({"accounts": [
+            {"key": "USER_1", "username": "lab-user-1", "password": "pw-0123456789", "session": "sess-abcdefghij",
+             "session_cookie": "sessionid", "role": "user"}]}))
+        env = self.lab.lab_env(ws)
+        self.assertEqual(env["VAPT_LAB_URL"], "http://lab-app:8000")
+        self.assertEqual(env["VAPT_LAB_USER_1_SESSION"], "sess-abcdefghij")
+        self.assertEqual(env["VAPT_LAB_SESSION_COOKIE"], "sessionid")
+        import sandboxlib
+        argv = sandboxlib.run_args({"ok": True, "name": "docker", "path": "docker"}, ws,
+                                   {"targets": {"local": []}, "allowed_hosts": []}, ["true"],
+                                   lab_network="vapt-lab-x", extra_env=sorted(env))
+        self.assertEqual(argv[argv.index("--network") + 1], "vapt-lab-x")
+        self.assertNotIn("sess-abcdefghij", " ".join(argv))
+        self.assertIn("VAPT_LAB_USER_1_PASSWORD", argv)
+
+    def test_lab_mode_recommended_for_own_django_code(self):
+        import sandboxlib
+        orig = (sandboxlib.find_runtime, sandboxlib.image_labels)
+        try:
+            sandboxlib.find_runtime = lambda: {"ok": True, "name": "docker", "path": "docker", "version": "29", "arch": "x"}
+            sandboxlib.image_labels = lambda rt, ref: {sandboxlib.PROTOCOL_LABEL: sandboxlib.PROTOCOL}
+            r = sandboxlib.assess("ours", [self.tmp], stacks=["django"])
+            self.assertEqual(r["recommended"], "lab")
+            r = sandboxlib.assess("ours", [self.tmp], requested="lab", stacks=["dotnet"])
+            self.assertIn("S11", [x[0] for x in r["stop"]])
+            r = sandboxlib.assess("client", [self.tmp], stacks=["laravel"])
+            self.assertEqual((r["ideal"], r["recommended"]), ("sealed", "lab"))
+        finally:
+            sandboxlib.find_runtime, sandboxlib.image_labels = orig
+
+    def test_p3_in_lab_needs_a_canary(self):
+        ws = self.tmp / "ws"
+        fdir = ws / "assessment" / "findings"
+        fdir.mkdir(parents=True)
+        app = self.tmp / "payroll"
+        app.mkdir()
+        (app / "views.py").write_text("\n".join(f"line {i}" for i in range(20)))
+        eng = {"targets": {"local": [str(app)], "urls": []}, "lang": ["en"], "profile": "generic",
+               "lab": {"status": "up", "canaries": ["CANARY-USER-2-0001"]}}
+        (ws / "assessment" / "engagement.json").write_text(json.dumps(eng))
+        (ws / "assessment" / "lab").mkdir()
+        (ws / "assessment" / "lab" / "accounts.json").write_text(json.dumps({"accounts": [
+            {"key": "USER_1", "password": "synthetic-pass-123", "role": "user"}]}))
+        body = FINDING.replace("proof_level: P2", "proof_level: P3").replace("payroll/views.py", "views.py")
+        (fdir / "F-001.md").write_text(body)
+        code, out = run("validate_findings.py", "--workspace", ws)
+        self.assertIn("name the canary record", out)
+        (fdir / "F-001.md").write_text(body + "\nRead CANARY-USER-2-0001 as user 1 with synthetic-pass-123.\n")
+        code, out = run("validate_findings.py", "--workspace", ws)
+        self.assertNotIn("name the canary record", out)
+        self.assertIn("VAPT_LAB_USER_1_PASSWORD", out)
+
+
+class TestBrowserHelper(unittest.TestCase):
+    """The browser helper's scope gate and redaction (Playwright itself only runs in the toolbox)."""
+
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("vapt_browser", ROOT / "assets" / "toolbox" / "browser" / "vapt_browser.py")
+        self.vb = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.vb)
+        self.env = dict(os.environ)
+
+    def tearDown(self):
+        os.environ.clear()
+        os.environ.update(self.env)
+
+    def test_scope_gate(self):
+        os.environ["VAPT_LAB_URL"] = "http://lab-app:8000"
+        os.environ["VAPT_ALLOWED_HOSTS"] = "staging.example.test,*.cdn.example.test"
+        allowed = self.vb._allowed()
+        for host in ("lab-app", "localhost", "staging.example.test", "img.cdn.example.test"):
+            self.assertTrue(self.vb._host_ok(host, allowed), host)
+        for host in ("example.com", "169.254.169.254", "metadata.google.internal", "evil-app", "cdn.example.test.evil.io"):
+            self.assertFalse(self.vb._host_ok(host, allowed), host)
+
+    def test_redaction(self):
+        os.environ["VAPT_LAB_USER_1_TOKEN"] = "tok-1234567890"
+        os.environ["VAPT_LAB_USER_1_PASSWORD"] = "pw-abcdefgh"
+        os.environ["VAPT_LAB_URL"] = "http://lab-app:8000"
+        out = self.vb.redact('{"Authorization": "Bearer tok-1234567890", "password": "pw-abcdefgh", "url": "http://lab-app:8000"}')
+        self.assertNotIn("tok-1234567890", out)
+        self.assertNotIn("pw-abcdefgh", out)
+        self.assertIn("$VAPT_LAB_USER_1_TOKEN", out)
+        self.assertIn("http://lab-app:8000", out)
+        with self.assertRaises(ValueError):
+            self.vb.Session(finding="../../etc")
 
 class TestPureFunctions(unittest.TestCase):
     def test_priority_rules(self):

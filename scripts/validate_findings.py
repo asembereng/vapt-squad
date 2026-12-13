@@ -155,6 +155,13 @@ def main() -> int:
 
     targets = [Path(x) for x in (eng.get("targets") or {}).get("local", [])]
     cred_terms = authlib.secret_terms(eng.get("auth") or {})
+    lab_canaries = set((eng.get("lab") or {}).get("canaries") or [])
+    lab_secrets = ws / "assessment" / "lab" / "accounts.json"
+    if lab_secrets.exists():  # synthetic lab passwords, sessions and tokens must not appear in findings either
+        for acc in json.loads(lab_secrets.read_text(encoding="utf-8")).get("accounts", []):
+            for field in ("password", "session", "token"):
+                if acc.get(field) and len(acc[field]) >= 8:
+                    cred_terms[acc[field]] = f"$VAPT_LAB_{acc.get('key', 'ROLE')}_{field.upper()}"
     for f in findings:
         fid = f["path"].name
         E = lambda m: errors.append(f"{fid}: {m}")  # noqa: E731
@@ -273,6 +280,13 @@ def main() -> int:
             E("confidence 'confirmed' needs proof_level P1 or higher")
         if m.get("proof_blocked") and pl in ("P3", "P4"):
             E("proof_blocked is for findings stopped before impact could be shown; P3/P4 were reached")
+        if lab_canaries and pl in ("P3", "P4"):
+            named = set(re.findall(r"CANARY-[A-Z0-9-]*[A-Z0-9]", f["raw"]))
+            if not named & lab_canaries:
+                W(f"{pl} with a lab running: name the canary record that was read or changed "
+                  f"({', '.join(sorted(lab_canaries)[:4])}…), so the proof shows nothing else was touched")
+            elif named - lab_canaries:
+                W(f"unknown canary id(s) {', '.join(sorted(named - lab_canaries))}: use the ids in assessment/lab/lab.md")
         if m.get("proof_blocked") and "block" not in f["sections"].get("evidence", "").lower():
             W("proof_blocked set: say in Evidence what external constraint stopped the proof (not a security control)")
 

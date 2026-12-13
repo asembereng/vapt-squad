@@ -253,7 +253,7 @@ td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mode .state { margin-top: auto; padding-top: 12px; }
 .mode.soon { background: repeating-linear-gradient(135deg, var(--surface), var(--surface) 10px, var(--surface-2) 10px, var(--surface-2) 20px); }
 .mode.rec { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow); }
-.mode.rec::after { content: "Best for code you did not write"; white-space: nowrap; position: absolute; top: -11px; left: 16px; background: var(--accent); color: #fff; font: 600 .72rem/1 var(--font-sans); padding: 5px 9px; border-radius: 999px; }
+.mode.rec::after { content: "Strongest option today"; white-space: nowrap; position: absolute; top: -11px; left: 16px; background: var(--accent); color: #fff; font: 600 .72rem/1 var(--font-sans); padding: 5px 9px; border-radius: 999px; }
 :root[data-theme="dark"] .mode.rec::after { color: #06201b; }
 
 /* chart */

@@ -57,7 +57,7 @@
 <div class="hero" id="top">
   <div class="wrap hero-grid">
     <div class="hero-text">
-      <a class="eyebrow" href="https://github.com/asembereng/vapt-squad/releases/tag/v{{VERSION}}"><span class="dot"></span>v{{VERSION}} · optional isolated toolbox</a>
+      <a class="eyebrow" href="https://github.com/asembereng/vapt-squad/releases/tag/v{{VERSION}}"><span class="dot"></span>v{{VERSION}} · test labs for safe proof</a>
       <h1><span class="w1">vapt-</span><span class="w2">squad</span></h1>
       <p class="subtitle">An independent, multi-agent security assessment team for your AI coding agent. A lead plans the engagement, twelve specialists test, and an independent validator must reproduce every serious finding before it counts.</p>
       <ul class="works" aria-label="Works in">
@@ -273,7 +273,7 @@ It's a payroll SaaS; report in English and French.</code></pre></div>
 <!-- ===================================================================== isolation -->
 <section id="isolation" class="alt">
   <div class="wrap">
-    <span class="kicker">Isolation · new in v{{VERSION}}</span>
+    <span class="kicker">Isolation and test labs</span>
     <div class="prose reveal">
       <h2>Containers are optional. You choose, after an explanation.</h2>
       <p class="lead">Preflight checks your machine and recommends an option based on <strong>who wrote the code</strong>. Nothing is downloaded or started without your agreement; in CI the run falls back to the safer option and says so.</p>
@@ -285,17 +285,17 @@ It's a payroll SaaS; report in English and French.</code></pre></div>
         <p class="small">Tools on your machine run directly. Steps that would execute the target's own code stay off unless you pass <code>--allow-builds</code>.</p>
         <span class="state"><span class="pill ok">Available</span></span>
       </article>
-      <article class="card mode rec">
+      <article class="card mode">
         <span class="flag">--sandbox toolbox</span>
         <h3>Toolbox</h3>
         <p class="small">Every scanner in a locked-down container that sees the code read-only and none of your files, keys or credentials. amd64 and arm64.</p>
         <span class="state"><span class="pill ok">Available</span></span>
       </article>
-      <article class="card mode soon">
+      <article class="card mode rec">
         <span class="flag">--sandbox lab</span>
         <h3>Lab</h3>
-        <p class="small">A throwaway running copy of the app with synthetic data and canary records, so findings can be proven safely.</p>
-        <span class="state"><span class="pill na">Planned · 1.6</span></span>
+        <p class="small">A throwaway running copy of the app and its databases on a network with no internet, with a synthetic account per role and canary records. Django, Laravel, Spring Boot, FastAPI, Flask, Node.js, Go, Rust.</p>
+        <span class="state"><span class="pill ok">New in 1.6</span></span>
       </article>
       <article class="card mode soon">
         <span class="flag">--sandbox sealed</span>
@@ -305,6 +305,16 @@ It's a payroll SaaS; report in English and French.</code></pre></div>
       </article>
     </div>
     <div class="two">
+      <div class="reveal">
+        <h3>Proof on a copy, impact only on canaries</h3>
+        <p class="small">In a lab, every role gets a synthetic account with a ready session or API token, and every proof reads or changes a canary record and nothing else. The validator warns when a P3 finding names no canary, and lab credentials never reach the findings or the evidence chain. A headless browser variant records screenshots and a redacted HAR for proofs that need a web page.</p>
+        <div class="code"><button class="copy" type="button" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button><pre><code>python scripts/lab.py up    <span class="c"># build, start, seed</span>
+python scripts/toolbox.py run --lab -- \
+  'curl -s -H "Authorization: Bearer $VAPT_LAB_USER_1_TOKEN" \
+     "$VAPT_LAB_URL/api/invoices/3"'
+<span class="c"># → {"number":"CANARY-INVOICE-0003","organisation_id":2,…}</span>
+python scripts/lab.py reset <span class="c"># back to the seeded state</span></code></pre></div>
+      </div>
       <div class="reveal">
         <h3>What every toolbox run gets</h3>
         <ul class="checks">
@@ -318,11 +328,13 @@ It's a payroll SaaS; report in English and French.</code></pre></div>
           <li>No home folder, keys or Docker socket</li>
         </ul>
       </div>
+    </div>
+    <div class="two">
       <div class="reveal">
         <h3>Check your machine</h3>
-        <div class="code"><button class="copy" type="button" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button><pre><code>python scripts/toolbox.py doctor   <span class="c"># runtime, image, tools</span>
-python scripts/toolbox.py pull     <span class="c"># download and verify (cosign)</span>
-python scripts/toolbox.py build    <span class="c"># or build it locally</span></code></pre></div>
+        <div class="code"><button class="copy" type="button" aria-label="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button><pre><code>python scripts/toolbox.py doctor  <span class="c"># check</span>
+python scripts/toolbox.py pull    <span class="c"># download, verify</span>
+python scripts/toolbox.py build   <span class="c"># or build here</span></code></pre></div>
         <p class="small muted">Images are only published by the project's release workflow, with a vulnerability gate, SBOM, provenance and a keyless signature. Until the first image is published, <code>build</code> makes it on your machine in a few minutes. <a href="https://github.com/asembereng/vapt-squad/blob/main/references/sandbox.md">How isolation works</a> · <a href="https://github.com/asembereng/vapt-squad/blob/main/docs/design/toolbox-and-labs.md">design and threat model</a></p>
       </div>
     </div>
@@ -347,7 +359,7 @@ python scripts/toolbox.py build    <span class="c"># or build it locally</span><
       </div>
       <ul class="legend" id="legend" aria-label="Filter by sample app"></ul>
       <div class="chart-wrap"><div id="chart" role="img" aria-labelledby="chart-title" aria-describedby="chart-desc"></div><div class="chart-tip" id="tip" role="presentation"></div></div>
-      <p class="fig-cap" id="chart-desc">Claude Opus 5.5, one engine, standard depth. Each bar is one run; the label gives found / planted. The Go v1.4.3 run is scored automatically at 9/11; on review, all 11 were reported, two under related CWEs, and one planted issue was itself wrong and rightly rejected by the validator.</p>
+      <p class="fig-cap" id="chart-desc">Claude Opus 5.5, one engine, standard depth; the v1.6.0 run used a test lab. Each bar is one run; the label gives found / planted. The Go v1.4.3 run is scored automatically at 9/11; on review, all 11 were reported, two under related CWEs, and one planted issue was itself wrong and rightly rejected by the validator.</p>
       <div class="table-wrap data-table" id="data-table" hidden>
         <table>
           <thead><tr><th>Version</th><th>App</th><th>Found</th><th>Severity within one band</th><th>Minutes</th><th>Cost (USD)</th><th>Notes</th></tr></thead>
@@ -358,7 +370,7 @@ python scripts/toolbox.py build    <span class="c"># or build it locally</span><
     <div class="cards reveal">
       <article class="card"><h3><span class="num">→</span>What the misses taught us</h3><p>Early sample apps had no routes, so the validator correctly refused to call findings reachable. The fixtures were fixed, not the validator.</p></article>
       <article class="card"><h3><span class="num">→</span>Severity agreement</h3><p>Across all runs, about 31 of 37 technical severities matched the reference band exactly and 35 of 37 were within one band.</p></article>
-      <article class="card"><h3><span class="num">→</span>Next</h3><p>Runs on the remaining eleven packs, cross-model validation, and a published benchmark on a real open-source application.</p></article>
+      <article class="card"><h3><span class="num">→</span>What a lab adds</h3><p>In the first lab run (Django, v1.6.0), three findings were proven on canary records and two shown on the running copy. Every earlier run was code-only.</p></article>
     </div>
   </div>
 </section>

@@ -1,0 +1,13 @@
+# vapt-squad lab smoke-test app. Never deploy.
+[package]
+name = "lab-smoke-rust"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+getrandom = "0.2"

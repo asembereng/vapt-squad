@@ -16,3 +16,7 @@ Route::middleware('auth')->group(function () {
     });
     Route::post('/invoices/{id}/mark-paid', [\App\Http\Controllers\InvoiceController::class, 'markPaid']);
 });
+
+Route::get('/login', [\App\Http\Controllers\AuthController::class, 'show'])->name('login');
+Route::post('/login', [\App\Http\Controllers\AuthController::class, 'login'])->middleware('throttle:5,1');
+Route::post('/logout', [\App\Http\Controllers\AuthController::class, 'logout'])->middleware('auth');

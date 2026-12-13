@@ -1,0 +1,56 @@
+{
+  "workspace": "<run folder>",
+  "status": "complete",
+  "mode": "local",
+  "profile": "ngo-donor",
+  "sandbox": {
+    "mode": "lab",
+    "build_steps": "allowed"
+  },
+  "depth": "standard",
+  "stacks": [
+    "django",
+    "generic-web"
+  ],
+  "end_date": "",
+  "reports": [
+    "benchmark.json",
+    "benchmark.md",
+    "coverage-summary.json",
+    "evidence-manifest.txt",
+    "exec.en.md",
+    "exec.en.report.md",
+    "findings.json",
+    "findings.sarif",
+    "register.csv",
+    "register.xlsx",
+    "retest-plan.en.md",
+    "technical.en.md",
+    "technical.en.report.md"
+  ],
+  "complete": true,
+  "incomplete_reasons": [],
+  "coverage": {
+    "total": 49,
+    "Tested": 30,
+    "Gap": 14,
+    "N/A": 5,
+    "Blank": 0
+  },
+  "open_doubts": [],
+  "unvalidated_findings": [],
+  "findings": {
+    "total": 9,
+    "by_priority": {
+      "Info": 1,
+      "Medium": 4,
+      "Critical-Silent": 3,
+      "High": 1
+    },
+    "by_status": {
+      "Validated": 9
+    }
+  },
+  "kill_switch": false,
+  "auth_status": {}
+}

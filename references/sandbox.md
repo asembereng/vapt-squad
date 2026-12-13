@@ -17,7 +17,7 @@ Containers are optional. The person running the skill decides, after a short exp
 |---|---|---|---|
 | `none` | Tools installed on this machine run directly | Python 3.9+ | Missing tools are coverage gaps; build steps off unless `--allow-builds` |
 | `toolbox` | Every scanner runs in a locked-down container that sees the code read-only and none of your files or credentials | Docker, Podman or nerdctl; about 1.8 GB on disk | Same tools on every machine; build steps run in the container, not on your machine |
-| `lab` | Toolbox plus a throwaway copy of the app with synthetic data, for P2/P3 proof | v1.6 | Not available yet |
+| `lab` | Toolbox plus a throwaway running copy of the app on a network with no internet, with synthetic accounts and canary records, for P2/P3 proof | A Django or Laravel app, the toolbox image; the app image is built on first use | Findings proven on a copy, never on a real system (`references/labs.md`) |
 | `sealed` | Lab plus the agent itself isolated, with the AI key held outside the container | v1.7 | Not available yet |
 | `ask` (default) | Preflight explains the options that work here and recommends one | – | The person chooses |
 
@@ -28,10 +28,10 @@ Preflight bases it on **who wrote the code**, then on what the machine can do:
 | Code | Ideal | Why |
 |---|---|---|
 | `--owner client` or `third-party` (code you did not write, fork pull requests) | `sealed` | Hidden instructions in the code are contained only by isolating the agent |
-| Your own, and the app has a Dockerfile or compose file | `lab` | Findings can be proven on a running copy |
+| Your own, and a lab template matches the stack (Django, Laravel) | `lab` | Findings can be proven on a running copy |
 | Your own otherwise | `toolbox` | Scanners contained, same results everywhere |
 
-The recommendation is the best *available* option on that list, and the explanation says what is lost compared with the ideal (until v1.6, `lab` and `sealed` fall back to `toolbox`). The person can always choose differently; both the choice and the recommendation are stored in `engagement.json` under `sandbox` and appear in the report.
+The recommendation is the best *available* option on that list, and the explanation says what is lost compared with the ideal (until v1.7, `sealed` falls back to `lab` where a lab template exists, otherwise `toolbox`). The person can always choose differently; both the choice and the recommendation are stored in `engagement.json` under `sandbox` and appear in the report.
 
 ## 3. What the agent does
 
@@ -40,6 +40,7 @@ The recommendation is the best *available* option on that list, and the explanat
 3. If they chose `toolbox` and preflight returns **W17** (image missing), ask before downloading, then run `python scripts/toolbox.py pull`. If pulling fails because no image is published for this version, offer `python scripts/toolbox.py build` (several minutes, builds from `assets/toolbox/Dockerfile`).
 4. `python scripts/toolbox.py doctor --workspace <ws>` confirms the runtime, the image and every tool inside it.
 5. `python scripts/run_scanners.py --workspace <ws>` then runs every tool in the container automatically.
+5a. In `lab` mode, start the lab with `python scripts/lab.py up --workspace <ws>` and prove findings with `toolbox.py run --lab` (`references/labs.md`).
 6. For any other command an agent needs in the toolbox, use `python scripts/toolbox.py run --workspace <ws> --agent A## -- <command>`. It applies the scope gate, records the command and output in the evidence chain and scans the output for prompt injection, like `guard.py run`. Host paths to the target and workspace are rewritten to container paths.
 
 Never mount extra folders, add capabilities, pass `--privileged`, mount the Docker socket or weaken the flags `toolbox.py` sets. If a tool cannot work under them, record a coverage gap or raise a DOUBT ticket.
@@ -65,10 +66,12 @@ Readers are hardened in every mode, so reading a project never runs it:
 
 ## 5. The toolbox
 
-- **Image:** `ghcr.io/asembereng/vapt-squad-toolbox:<skill version>-slim`, for amd64 and arm64. Debian 13 slim; every base image pinned by digest; Python tools installed from hashed pins; PHP tools from a locked composer file. Contents: Semgrep (engine), Bandit, pip-audit, Checkov, gitleaks, Trivy, OSV-Scanner, hadolint, gosec, govulncheck with the Go toolchain, cargo-audit, Node and npm, PHP with Composer and PHP_CodeSniffer + WordPress Coding Standards, git, jq. Not included in `slim`: CodeQL, .NET, Java tools, cargo-deny (planned for `full`). Override the reference with `VAPT_TOOLBOX_IMAGE`.
+- **Variants:** `slim` (scanners) and `browser` (slim plus headless Chromium, Playwright and `vapt-browse`, for proof in web pages; `toolbox.py run --browser`, see `labs.md` §7). Build either locally with `toolbox.py build --variant slim|browser`.
+- **Image:** `ghcr.io/asembereng/vapt-squad-toolbox:<skill version>-slim` (and `-browser`), for amd64 and arm64. Debian 13 slim; every base image pinned by digest; Python tools installed from hashed pins; PHP tools from a locked composer file. Contents: Semgrep (engine), Bandit, pip-audit, Checkov, gitleaks, Trivy, OSV-Scanner, hadolint, gosec, govulncheck with the Go toolchain, cargo-audit, Node and npm, PHP with Composer and PHP_CodeSniffer + WordPress Coding Standards, git, jq. Not included in `slim`: CodeQL, .NET, Java tools, cargo-deny (planned for `full`). Override the reference with `VAPT_TOOLBOX_IMAGE`.
 - **Publishing:** only by `.github/workflows/toolbox.yml`, which scans the image (fails on fixable critical vulnerabilities), smoke-tests every tool, adds an SBOM and provenance, and signs it with cosign (keyless). `toolbox.py pull` verifies the signature when cosign is installed and removes an image that fails.
 - **Every run gets:** the target read-only at `/target` (`/target-1`… for more), only `assessment/` writable at `/ws/assessment`, your own user ID (`--user`, or `--userns=keep-id` on Podman), a read-only root filesystem with a 2 GB `/tmp` (no device files, no set-user-ID), no Linux capabilities, `no-new-privileges`, Docker's default system-call filter, a process limit, and the `vapt-squad-cache` volume for vulnerability databases. Never your home folder, SSH keys, cloud credentials or the Docker socket. Only `NVD_API_KEY`, `WPSCAN_API_TOKEN` and `SEMGREP_APP_TOKEN` are passed in, by name, when set. Hostnames from your hosts file are forwarded only if the engagement's `allowed_hosts` names them.
 - **Slow or unstable connections:** Trivy's first run downloads a vulnerability database of about 150 MB. `python scripts/toolbox.py update-db` fetches it into the cache volume with retries before the assessment; until it succeeds, Trivy's checks are recorded as coverage gaps with the reason.
+- **Runs that must not use the internet:** `run_scanners.py --offline` (or `sandbox_offline: true`). In the toolbox the container then has no network: tools use the cache volume (fill it first with `update-db`) or become coverage gaps. Semgrep's registry packs need the internet, so offline Semgrep runs only with local rules (`--semgrep-config`, or `assessment/rules/`). Without a container, `--offline` skips the registry packs but cannot stop other tools from reaching the internet: use the toolbox when no network use is allowed.
 - **Options:** `--offline` (no network in the container), `--keep-container` (debugging), `toolbox.py shell` (an interactive shell for a person; agents use `run`).
 - **Compatibility:** the image carries `io.vapt-squad.protocol`; a mismatch with the skill stops the run with the command to fix it.
 

@@ -7,7 +7,7 @@ machine can do, recommends a mode from who wrote the code, and builds the harden
 Modes
   none     tools run on this machine; steps that execute the target's code are off by default
   toolbox  scanners run in the toolbox container (target read-only, no host secrets mounted)
-  lab      toolbox + a throwaway copy of the app on an internal network        (planned: 1.6)
+  lab      toolbox + a throwaway copy of the app on an internal network (Django, Laravel; scripts/lab.py)
   sealed   lab + the agent itself inside, AI key held by a host-side proxy      (planned: 1.7)
 
 Standard library only.
@@ -23,13 +23,14 @@ from pathlib import Path
 
 MODES = ("ask", "none", "toolbox", "lab", "sealed")
 CONTAINER_MODES = ("toolbox", "lab", "sealed")
-PLANNED = {"lab": "1.6", "sealed": "1.7"}  # designed, not yet shipped
+PLANNED = {"sealed": "1.7"}  # designed, not yet shipped
+LAB_STACKS = ("django", "laravel", "java-spring", "python-web", "node", "go", "rust")  # preflight stack names with a lab
 IMAGE_REPO = "ghcr.io/asembereng/vapt-squad-toolbox"
 PROTOCOL = "1"  # bump when the image layout or tool set changes incompatibly
 PROTOCOL_LABEL = "io.vapt-squad.protocol"
 SOURCE_LABEL = "io.vapt-squad.source"
 CACHE_VOLUME = "vapt-squad-cache"
-APPROX_DOWNLOAD = {"slim": "about 1.8 GB on disk", "full": "about 4.5 GB on disk"}
+APPROX_DOWNLOAD = {"slim": "about 1.8 GB on disk", "browser": "about 2.4 GB on disk", "full": "about 4.5 GB on disk"}
 CI_ENV = ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "TEAMCITY_VERSION")
 # names of variables passed into the toolbox when set (values never appear on the command line)
 PASS_ENV = ("NVD_API_KEY", "WPSCAN_API_TOKEN", "SEMGREP_APP_TOKEN")
@@ -39,6 +40,7 @@ TOOLBOX_TOOLS = {
              "govulncheck", "cargo-audit", "node", "npm", "php", "composer", "phpcs", "git", "jq", "python3"},
 }
 TOOLBOX_TOOLS["full"] = TOOLBOX_TOOLS["slim"] | {"codeql", "java", "dependency-check", "dotnet", "cargo", "cargo-deny"}
+TOOLBOX_TOOLS["browser"] = TOOLBOX_TOOLS["slim"] | {"chromium", "playwright", "vapt-browse"}
 COMPOSE_NAMES = ("compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml")
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -122,13 +124,14 @@ def _chain(ideal: str) -> list[str]:
 
 
 LOSS = {
-    "lab": "findings are traced in the code but not demonstrated on a running copy",
+    "lab": "findings are traced in the code but not demonstrated on a running copy (P2/P3 proof needs a lab)",
     "sealed": "the agent itself is not isolated, so hidden instructions in the code are stopped by guardrails, not by a wall",
     "toolbox": "missing tools become coverage gaps, and steps that run the target's code stay off",
 }
 
 
 def assess(owner: str, local_paths: list[Path], requested: str = "ask", allow_builds: bool | None = None,
+           stacks: list[str] | None = None,
            unattended: bool = False, pull_allowed: bool = False, variant: str = "slim", probe: bool = True,
            offline: bool = False) -> dict:
     """Decide the sandbox mode. Returns a dict stored in engagement.json under 'sandbox'.
@@ -147,8 +150,9 @@ def assess(owner: str, local_paths: list[Path], requested: str = "ask", allow_bu
     except OSError:
         free_gb = None
     buildable = app_buildable(local_paths)
+    lab_stack = next((s for s in (stacks or []) if s in LAB_STACKS), "")
     untrusted = owner in ("client", "third-party")
-    ideal = "sealed" if untrusted else ("lab" if buildable else "toolbox")
+    ideal = "sealed" if untrusted else ("lab" if lab_stack else "toolbox")
 
     options = []
     for m in ("none", "toolbox", "lab", "sealed"):
@@ -160,6 +164,12 @@ def assess(owner: str, local_paths: list[Path], requested: str = "ask", allow_bu
             avail, why = False, rt.get("error", "no container runtime")
         elif present and not proto_ok:
             avail, why = False, f"image {ref} does not match this skill version (rebuild or pull it)"
+        elif m == "lab" and not lab_stack:
+            avail, why = False, f"no lab template for this stack yet (labs exist for {', '.join(LAB_STACKS)})"
+        elif m == "lab":
+            avail, why = True, (f"{lab_stack} lab; " if present else f"{lab_stack} lab; toolbox ") + \
+                ("image ready" if present else f"image not downloaded yet ({APPROX_DOWNLOAD[variant]})") + \
+                "; the app image is built on first use"
         else:
             avail, why = True, "image ready" if present else f"image not downloaded yet ({APPROX_DOWNLOAD[variant]})"
         options.append({"mode": m, "available": avail, "reason": why})
@@ -198,10 +208,13 @@ def assess(owner: str, local_paths: list[Path], requested: str = "ask", allow_bu
     elif mode in CONTAINER_MODES and not rt.get("ok"):
         stop.append(("S11", f"--sandbox {mode} but no container runtime is working: {rt.get('error', '')}.",
                      "Install or start Docker Desktop, Docker Engine or Podman, or choose --sandbox none."))
-    elif mode == "toolbox" and present and not proto_ok:
+    elif mode == "lab" and not lab_stack:
+        stop.append(("S11", f"--sandbox lab, but no lab template matches this target's stack (labs: {', '.join(LAB_STACKS)}).",
+                     "Choose toolbox, or none."))
+    elif mode in ("toolbox", "lab") and present and not proto_ok:
         stop.append(("S11", f"Toolbox image {ref} does not match this skill version (protocol {labels.get(PROTOCOL_LABEL)!r}, expected {PROTOCOL!r}).",
                      "Run: python scripts/toolbox.py pull   (or build)."))
-    elif mode == "toolbox" and not present:
+    elif mode in ("toolbox", "lab") and not present:
         warn.append(("W17", f"Toolbox image {ref} is not on this machine yet ({APPROX_DOWNLOAD[variant]}).",
                      "Run: python scripts/toolbox.py pull   (or: toolbox.py build) before scripts/run_scanners.py."))
     if mode == "ask":
@@ -224,7 +237,7 @@ def assess(owner: str, local_paths: list[Path], requested: str = "ask", allow_bu
             "runtime": {k: rt.get(k) for k in ("ok", "name", "version", "arch", "mem_bytes", "rootless", "error") if k in rt},
             "image": {"ref": ref, "present": present, "protocol_ok": proto_ok,
                       "source": (labels or {}).get(SOURCE_LABEL, ""), "version": (labels or {}).get("org.opencontainers.image.version", "")},
-            "disk_free_gb": free_gb, "buildable": buildable,
+            "disk_free_gb": free_gb, "buildable": buildable, "lab_stack": lab_stack,
             "stop": [list(s) for s in stop], "warn": [list(w) for w in warn]}
 
 
@@ -241,7 +254,9 @@ def choice_text(sb: dict) -> str:
                 "(package installs, builds) stay off unless you allow them. Missing tools become coverage gaps.",
         "toolbox": "**Toolbox**: all scanners run in a locked-down container that sees the code read-only and none of your "
                    "files, keys or credentials. Build steps run there, not on your machine. The app is not started.",
-        "lab": "**Lab**: toolbox plus a throwaway copy of the app with fake data and test accounts, so findings can be proven safely.",
+        "lab": "**Lab**: toolbox plus a throwaway copy of the app, on a network with no internet, with fake data, test "
+               "accounts and canary records, so findings can be proven safely. Building it installs the app's "
+               "dependencies in a container (a few minutes).",
         "sealed": "**Sealed**: like the lab, and the AI agent itself runs isolated; your AI key stays outside the container. "
                   "Best for code you did not write.",
     }
@@ -309,7 +324,7 @@ def hosts_entries(eng: dict, hosts_file: str = "/etc/hosts") -> list[str]:
 
 def run_args(rt: dict, ws: Path, eng: dict, command: list[str] | str, cwd: Path | None = None, *, offline: bool = False,
              keep: bool = False, interactive: bool = False, builds: bool = False, scratch: bool = False,
-             ref: str | None = None) -> list[str]:
+             ref: str | None = None, lab_network: str = "", extra_env: list[str] | None = None) -> list[str]:
     """Hardened `<runtime> run` argv for one command in the toolbox."""
     mapping = path_mapping(ws, eng)
     args = [rt["path"], "run"]
@@ -324,7 +339,9 @@ def run_args(rt: dict, ws: Path, eng: dict, command: list[str] | str, cwd: Path 
         args += ["--userns=keep-id"]
     elif hasattr(os, "getuid"):
         args += ["--user", f"{os.getuid()}:{os.getgid()}"]
-    if offline:
+    if lab_network:  # internal lab network: reaches the lab app, nothing else
+        args += ["--network", lab_network]
+    elif offline:
         args += ["--network", "none"]
     for h in hosts_entries(eng):
         args += ["--add-host", h]
@@ -342,6 +359,11 @@ def run_args(rt: dict, ws: Path, eng: dict, command: list[str] | str, cwd: Path 
     for k in PASS_ENV:
         if os.environ.get(k):
             args += ["-e", k]  # value taken from the environment, never written on the command line
+    for k in extra_env or []:
+        args += ["-e", k]  # lab credentials: values come from the caller's environment
+    hosts = [h for h in eng.get("allowed_hosts", []) if h and "/" not in h]
+    if hosts:  # the browser helper only follows these (plus the lab and localhost)
+        args += ["-e", "VAPT_ALLOWED_HOSTS=" + ",".join(hosts)]
     wd = map_text(str(cwd), mapping) if cwd else "/ws"
     args += ["-w", wd, ref or image_ref(eng.get("sandbox", {}).get("variant", "slim"))]
     if isinstance(command, str):

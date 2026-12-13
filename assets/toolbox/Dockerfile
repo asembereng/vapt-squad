@@ -34,8 +34,8 @@ FROM zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c
 FROM ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde AS osv
 FROM hadolint/hadolint:v2.16.1-debian@sha256:951bcea0b2477d88ccee6bb87c5b089a2f7820e47a0690ad57ba3e1595124d90 AS hadolint
 
-# ---- final image
-FROM ${DEBIAN_IMAGE}
+# ---- final image (slim)
+FROM ${DEBIAN_IMAGE} AS slim
 ARG VAPT_VERSION=dev
 ARG VAPT_PROTOCOL=1
 LABEL org.opencontainers.image.title="vapt-squad toolbox (slim)" \
@@ -93,3 +93,18 @@ USER 10001
 WORKDIR /ws
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["bash"]
+
+# ---- browser variant: slim + headless Chromium (Debian package) and Playwright, for logged-in proof in web pages
+FROM slim AS browser
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
+COPY browser.txt /tmp/pins/
+RUN python3 -m venv /opt/browser && /opt/browser/bin/pip install --no-cache-dir --require-hashes -r /tmp/pins/browser.txt \
+ && rm -rf /tmp/pins
+COPY browser/vapt_browser.py /opt/vapt/vapt_browser.py
+COPY browser/vapt-browse /usr/local/bin/vapt-browse
+ENV PATH=/opt/browser/bin:$PATH PYTHONPATH=/opt/vapt CHROMIUM_PATH=/usr/bin/chromium PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+LABEL org.opencontainers.image.title="vapt-squad toolbox (browser)" io.vapt-squad.variant="browser"
+RUN chromium --version && python3 -c "import playwright, vapt_browser"
+USER 10001

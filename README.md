@@ -87,7 +87,8 @@ You choose how the run is isolated. Preflight checks your machine and recommends
 |---|---|
 | `none` | Tools installed on your machine run directly. Steps that would run the target's own code (package installs, builds) stay **off** unless you pass `--allow-builds`. |
 | `toolbox` | Every scanner runs in a signed, locked-down container that sees the code read-only and none of your files or credentials (about 1.8 GB on disk, amd64 and arm64). Same results on every machine. |
-| `lab`, `sealed` | Planned for 1.6 and 1.7: a throwaway running copy of the app for safe proof, then the agent itself isolated with your AI key kept outside. |
+| `lab` | Toolbox plus a **throwaway running copy of the app** (Django, Laravel, Spring Boot, FastAPI, Flask, Node.js, Go, Rust) with its databases (PostgreSQL, MariaDB, Redis, MongoDB), on a network with no internet, with one synthetic account per role and canary records, so findings are proven on a copy and impact is shown only on canary data. Optional headless browser for proof in web pages. `python scripts/lab.py up`; [references/labs.md](references/labs.md). |
+| `sealed` | Planned for 1.7: the agent itself isolated, with your AI key kept outside the container. |
 
 ```bash
 python scripts/toolbox.py doctor      # what your machine can do
@@ -243,7 +244,7 @@ CI runs the tests on Python 3.9, 3.11 and 3.12, with and without the optional pa
 
 ## Roadmap
 
-- Test labs (1.6): a throwaway running copy of the app with synthetic data and canary records, browser automation, and P2/P3 proof workflow.
+- More lab templates (WordPress, .NET, Ruby on Rails) and automatic seeding for more frameworks.
 - Sealed mode (1.7): the agent itself in the container, with the AI key held by a host-side proxy; optional gVisor/microVM runtime.
 - Published benchmark results on OWASP Juice Shop, crAPI and seeded business-logic apps.
 - Benchmark runs on the remaining sample apps, with other models and the multi-session engine, and on a real open-source application scored against its later security fixes.

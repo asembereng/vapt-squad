@@ -56,8 +56,9 @@ def dirs_with(target: Path, filename: str, limit: int = 10) -> list[Path]:
 class Runner:
     """Runs a tool on this machine or in the toolbox, according to the engagement's sandbox mode."""
 
-    def __init__(self, ws: Path, eng: dict):
+    def __init__(self, ws: Path, eng: dict, offline: bool = False):
         self.ws, self.eng = ws, eng
+        self.offline = offline or bool((eng.get("sandbox") or {}).get("offline"))
         sb = eng.get("sandbox") or {}
         self.mode = sb.get("mode", "none")
         self.box = self.mode in sandboxlib.CONTAINER_MODES
@@ -90,7 +91,7 @@ class Runner:
     def __call__(self, cmd, cwd: Path, timeout: int, shell=False, build=False) -> tuple[int, str]:
         if self.box:
             argv = sandboxlib.run_args(self.rt, self.ws, self.eng, cmd if shell else list(cmd), cwd=cwd, builds=build,
-                                       offline=bool((self.eng.get("sandbox") or {}).get("offline")))
+                                       offline=self.offline)
             return run(argv, self.ws, timeout)
         return run(cmd, cwd, timeout, shell=shell, env=sandboxlib.host_tool_env(self.builds))
 
@@ -143,6 +144,9 @@ def main() -> int:
     ap.add_argument("--skip", default="")
     ap.add_argument("--timeout", type=int, default=1800)
     ap.add_argument("--semgrep-config", default="", help="comma-separated local rule files/dirs to use instead of registry packs (offline)")
+    ap.add_argument("--offline", action="store_true",
+                    help="no network for the tools: in the toolbox the container gets no network; tools that need to download "
+                         "rules or vulnerability databases use the cache or become coverage gaps (also: sandbox_offline: true)")
     a = ap.parse_args()
     ws = Path(a.workspace).expanduser().resolve()
     eng = load_engagement(ws)
@@ -153,11 +157,13 @@ def main() -> int:
     stacks = eng.get("stacks", [])
     targets = [Path(t) for t in eng["targets"]["local"]]
     results = []
-    R = Runner(ws, eng)
+    R = Runner(ws, eng, offline=a.offline)
     if R.problem:
         print(f"Cannot run scanners: {R.problem}.\nOr rerun preflight with --sandbox none to use tools installed here.", file=sys.stderr)
         return 2
-    print(f"sandbox: {R.mode} · build steps {'allowed' if R.builds else 'off'}")
+    print(f"sandbox: {R.mode} · build steps {'allowed' if R.builds else 'off'}" + (" · offline" if R.offline else ""))
+    if R.offline and not a.semgrep_config:
+        print("offline: Semgrep registry packs cannot be fetched; give local rules with --semgrep-config, or Semgrep is a gap.")
     configs_seen = []
 
     def want(tool):
@@ -180,10 +186,14 @@ def main() -> int:
         if want("semgrep"):
             if R.have("semgrep"):
                 packs = [x for x in a.semgrep_config.split(",") if x] or \
-                    (["p/default", "p/secrets"] + [p for s in stacks for p in SEMGREP_PACKS.get(s, [])])
+                    ([] if R.offline else ["p/default", "p/secrets"] + [p for s in stacks for p in SEMGREP_PACKS.get(s, [])])
                 custom = ws / "assessment" / "rules"
                 if custom.exists() and any(custom.glob("*.y*ml")):
                     packs.append(str(custom))
+            if R.have("semgrep") and not packs:
+                rec("semgrep", "skipped", note="offline: registry rule packs cannot be fetched and no local rules were given "
+                    "(--semgrep-config or assessment/rules/)")
+            elif R.have("semgrep"):
                 f = out / f"semgrep{sfx}.sarif"
                 cmd = ["semgrep", "scan", "--metrics=off", "--disable-version-check", "--sarif", "-o", str(f)] + \
                       [x for p in dict.fromkeys(packs) for x in ("--config", p)] + [str(target)]

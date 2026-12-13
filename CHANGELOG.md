@@ -2,6 +2,29 @@
 
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] – 2026-12-13
+
+### Added
+- **Test labs: `--sandbox lab`** for **Django, Laravel, Spring Boot, FastAPI, Flask, Node.js, Go and Rust**. `scripts/lab.py plan | up | status | reset | canary | logs | down` builds a throwaway copy of the app from a filtered copy of the code (never `.git`, `.env` files, keys, local databases, virtualenvs, dependency or build folders) and runs it on an internal container network with no internet and no published ports, as an unprivileged user with no capabilities and resource limits. Detection finds the app (settings module, ASGI/WSGI object, Go main package, Rust binary, Maven or Gradle) and the port it listens on, warning when an app listens on localhost only.
+- **Databases beside the app:** PostgreSQL, MariaDB (for MySQL), Redis and MongoDB lab containers, started when the dependencies need them, with random passwords and the usual connection variables (`DATABASE_URL`, `REDIS_URL`, `MONGODB_URI`, `SPRING_DATASOURCE_*`…). `--prepare` runs migrations before start; `--env-file` passes synthetic settings.
+- **Synthetic accounts and canary records.** One account per role (from the `auth` block, or admin plus two users in different organisations), each with a canary marker. Django and Laravel create them inside the app with a ready session or Sanctum token; other stacks are seeded through the app's own API by a `vapt-lab-seed-http.py` hook run in the toolbox, or registered by the agent, who records its canaries with `lab.py canary --add`. Credentials live only in `assessment/lab/accounts.json` (mode 0600). `lab.py reset` restores the seeded state (snapshot for Django and Laravel, recreate and re-seed for the others).
+- **Browser proof:** a `browser` toolbox variant (Debian Chromium, Playwright from hashed pins) with the `vapt_browser` module and `vapt-browse` command: act as a lab account, screenshot, record a HAR and a request log under `assessment/evidence/<finding>/browser/`. The browser follows only the lab, localhost and the engagement's allowed hosts, aborts everything else, and lab secrets are replaced with their variable names in the HAR and log. `toolbox.py run --browser`, `toolbox.py build --variant browser`.
+- **`toolbox.py run --lab`** joins the lab network (reaching only the lab) with the lab account variables set, and masks their values in its output and in the evidence chain.
+- **Proof checks:** with a lab running, `validate_findings.py` warns on a P3/P4 finding that names no canary record (or an unknown one) and rejects a finding that contains a lab password, session or token.
+- **`run_scanners.py --offline`:** no network for the toolbox container; Semgrep without local rules is recorded as skipped instead of fetching registry packs (found in the lab benchmark run).
+- Preflight recommends `lab` for your own code when a lab template matches the stack, and as the best available option for client or third-party code until `sealed` arrives; S11 stops a lab request for an unsupported stack.
+- `references/labs.md`; lab smoke-test apps for the five new stacks in `tests/labs/`; project page updated.
+
+### Changed
+- Benchmark sample apps: the Laravel app is now runnable (Sanctum, migrations, models, a login page, `public/index.php`) and the Django app passes Django's system checks; both have lab seed hooks with canary records. The planted issues and answer keys are unchanged.
+
+### Tested
+- All eight lab templates built and started on arm64; the five smoke-test apps were seeded through their APIs (the Node app against a PostgreSQL lab container) and a cross-account read of another user's canary note was shown from the toolbox. Django and Laravel: user 1 read user 2's application and organisation 2's invoice. Browser variant: `vapt-browse` read the same records as a lab account in Django (session cookie), Laravel and Go (token), saving screenshots and a HAR with the token replaced by its variable name; requests to an outside host and to the cloud metadata address were aborted and listed. The lab host is `lab-app`, because browsers force HTTPS for `app` (an HSTS-preloaded top-level domain). Verified: no internet or DNS from the lab network or its database containers, no published ports, apps running as uid 10001, credentials masked, reset, evidence chain intact.
+- First lab benchmark run (Django): 7/8 planted issues, 3 proven on canary records (P3) and 2 shown on the lab (P2), against all P1 before. The Laravel lab run was stopped early by a safety classifier and is not scored.
+
+### Not yet
+- Sealed mode remains planned for 1.7.
+
 ## [1.5.0] – 2026-12-13
 
 ### Added

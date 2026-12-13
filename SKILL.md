@@ -3,7 +3,7 @@ name: vapt-squad
 description: Run an independent, multi-agent vulnerability assessment and penetration test (VAPT) of a software system, with a project-manager agent coordinating specialist agents (web/API, code review, crypto, mobile, cloud, data integrity, privacy, supply chain) and an independent validator, producing detailed reports with stack-specific recommendations in English and/or French. Use this skill whenever the user asks for a security assessment, pentest, VAPT, security review, audit of code or infrastructure, pre-release or go-live security check, retest of earlier findings, or wants to know whether a system is safe to deploy, for any client or sector (government, fintech/payments, health, NGO/donor, ERP/enterprise, SaaS, e-commerce), even if they do not say "VAPT" or "multi-agent". Works in Claude Code, Codex, Gemini CLI, OpenCode and other Agent Skills tools.
 license: MIT
 metadata:
-  version: "1.5.0"
+  version: "1.6.0"
   author: Asembereng
   languages: [en, fr]
 ---
@@ -62,6 +62,8 @@ Preflight resolves defaults, detects the technology stack, checks which security
 It writes `assessment/engagement.json`, which every later step reads. Missing tools are recorded as coverage gaps, not ignored.
 
 **How the run is isolated is the person's choice.** Unless `--sandbox` was given, preflight returns W16 with a "Sandbox" section: the options that work on this machine, a recommendation based on who wrote the code, and a short explanation. Show that explanation to the person as it is, let them choose, and rerun preflight with `--sandbox <choice>`. Never download an image or start a container they have not agreed to. If they choose `toolbox` and the image is missing, run `python scripts/toolbox.py pull` (or `build`) with their agreement. In an unattended run, preflight decides by itself (`toolbox` if ready, otherwise `none` with build steps off) and records why. Details: `references/sandbox.md`.
+
+**In `lab` mode**, after preflight start the lab (`python scripts/lab.py up`): a throwaway copy of the app on a network with no internet, with one synthetic account per role and canary records. Prove findings from the toolbox (`toolbox.py run --lab`), show impact only on canary records, name the canary in the finding, and `lab.py reset` after anything destructive. For proof that needs a web page (stored XSS, a screen shown to the wrong role), use the toolbox's browser variant (`toolbox.py run --lab --browser -- 'vapt-browse /path --as USER_1 --finding F-012'`). A lab never replaces reading the code, and it is not production: `references/labs.md`.
 
 ### Step 3 — Create the workspace
 

@@ -1,0 +1,53 @@
+{
+  "truth_items": 8,
+  "found": 7,
+  "recall": 0.875,
+  "findings": 9,
+  "precision": null,
+  "severity_agreement_within_one_band": "7/7",
+  "severity_agreement_exact": "6/7",
+  "missed": [
+    {
+      "id": "GT-01",
+      "cwe": "CWE-798|CWE-321",
+      "location_hint": "settings.py",
+      "severity": "medium",
+      "cvss_vector": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "description": "SECRET_KEY hard-coded in settings"
+    }
+  ],
+  "unmatched_findings": [
+    "F-1001",
+    "F-103"
+  ],
+  "matches": {
+    "GT-02": [
+      "F-403"
+    ],
+    "GT-03": [
+      "F-301"
+    ],
+    "GT-04": [
+      "F-102"
+    ],
+    "GT-05": [
+      "F-401"
+    ],
+    "GT-07": [
+      "F-402"
+    ],
+    "GT-08": [
+      "F-302"
+    ],
+    "GT-06": [
+      "F-101"
+    ]
+  },
+  "severity_basis": [
+    "technical"
+  ],
+  "cvss_metric_disagreements": {
+    "VI": 1,
+    "VA": 1
+  }
+}

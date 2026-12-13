@@ -408,7 +408,7 @@ def main() -> int:
     # --- sandbox (how the run is isolated: the person's choice)
     ab = get("allow_builds")
     sandbox = sandboxlib.assess(
-        owner, local_paths, requested=str(get("sandbox", "ask")),
+        owner, local_paths, requested=str(get("sandbox", "ask")), stacks=stacks,
         allow_builds=bool(ab) if ab not in (None, "") else None,
         unattended=sandboxlib.is_unattended(bool(get("unattended"))),
         pull_allowed=bool(cfg.get("sandbox_pull")), variant=str(cfg.get("sandbox_variant", "slim")),
@@ -418,6 +418,9 @@ def main() -> int:
     if sandbox["decision"]:
         notices.append(sandbox["decision"])
     in_toolbox = sandbox["mode"] in sandboxlib.CONTAINER_MODES
+    if sandbox["mode"] == "lab":
+        notices.append("Lab mode: after preflight, start the lab with python scripts/lab.py up (builds the app image the first "
+                       "time), and run proof commands with toolbox.py run --lab. See references/labs.md.")
     if not sandbox["allow_builds"]:
         notices.append("Build steps are off: package installs, Gradle/Maven/MSBuild and CodeQL builds of compiled code are skipped "
                        "and recorded as coverage gaps (allow them with --allow-builds, or run in the toolbox).")

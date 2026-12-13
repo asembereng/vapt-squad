@@ -43,6 +43,7 @@ A finding matches a planted issue when its location names the right file and its
 | 2026-12-12 | 1.4.0 | Claude Opus 5.5 | single | Go, Django, Laravel | 22/26 (85%) | [report](results/2026-12-12-claude-opus-5-5/README.md) |
 | 2026-12-12 | 1.4.1 | Claude Opus 5.5 | single | Django, Laravel (rerun) | 15/15 (100%) | [report](results/2026-12-12-claude-opus-5-5-r2/README.md) |
 | 2026-12-12 | 1.4.3 | Claude Opus 5.5 | single | Go (rerun, severity) | 9/11 scored, 11/11 on review | [report](results/2026-12-12-claude-opus-5-5-r3/README.md) |
+| 2026-12-13 | 1.6.0 | Claude Opus 5.5 | single, lab | Django (first lab run; Laravel stopped early, not scored) | 7/8, with 3 proven on canary records (P3) | [report](results/2026-12-13-claude-opus-5-5-lab/README.md) |
 
 All runs are listed in [`results/results.csv`](results/results.csv).
 

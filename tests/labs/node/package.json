@@ -1,0 +1,8 @@
+{
+  "name": "lab-smoke-node",
+  "private": true,
+  "description": "vapt-squad lab smoke-test app (deliberate flaw: notes have no owner check). Never deploy.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "express": "^4.21.2", "pg": "^8.13.1" }
+}

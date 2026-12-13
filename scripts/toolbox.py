@@ -5,8 +5,13 @@
   python scripts/toolbox.py pull    [--variant slim|full] [--no-verify]
   python scripts/toolbox.py build   [--variant slim]
   python scripts/toolbox.py update-db [--workspace DIR]
-  python scripts/toolbox.py run     --workspace DIR [--agent A03] [--cwd PATH] [--offline] [--keep-container] -- <command ...>
+  python scripts/toolbox.py run     --workspace DIR [--agent A03] [--cwd PATH] [--offline] [--lab] [--browser]
+                                    [--keep-container] -- <command ...>
   python scripts/toolbox.py shell   --workspace DIR
+
+`--browser` runs the command in the browser variant of the image (headless Chromium, Playwright, and the
+vapt-browse helper, which only follows the lab, localhost and the engagement's allowed hosts and records a
+redacted HAR and screenshots under assessment/evidence/<finding>/browser/).
 
 The container sees the target read-only and only the assessment folder writable. It never gets
 your home folder, SSH keys, cloud credentials or the Docker socket. It runs as your own user,
@@ -30,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -133,11 +139,11 @@ def cmd_build(a) -> int:
     rt = sandboxlib.find_runtime()
     if not rt.get("ok"):
         raise SystemExit(f"No container runtime: {rt.get('error')}")
-    if a.variant != "slim":
-        raise SystemExit("Only the slim variant can be built in this version.")
+    if a.variant not in ("slim", "browser"):
+        raise SystemExit("The slim and browser variants can be built here; full is published by the release workflow.")
     ctx = sandboxlib.ROOT / "assets" / "toolbox"
     ref = sandboxlib.image_ref(a.variant)
-    args = [rt["path"], "build", "-f", str(ctx / "Dockerfile"), "-t", ref,
+    args = [rt["path"], "build", "-f", str(ctx / "Dockerfile"), "-t", ref, "--target", a.variant,
             "--build-arg", f"VAPT_VERSION={sandboxlib.skill_version()}",
             "--build-arg", f"VAPT_PROTOCOL={sandboxlib.PROTOCOL}", "--label", f"{sandboxlib.SOURCE_LABEL}=local", str(ctx)]
     print("Building " + ref + " (this takes several minutes the first time) …")
@@ -147,13 +153,21 @@ def cmd_build(a) -> int:
     return code
 
 
-def run_in_box(rt, ws, eng, command, cwd=None, offline=False, keep=False, interactive=False, capture=False):
+def run_in_box(rt, ws, eng, command, cwd=None, offline=False, keep=False, interactive=False, capture=False, lab=False,
+               ref=None):
+    env, names, net = None, [], ""
+    if lab:
+        import lab as labmod
+        lab_env = labmod.lab_env(ws)
+        env = dict(os.environ, **lab_env)
+        names, net = sorted(lab_env), (eng.get("lab") or {}).get("network", "")
     argv = sandboxlib.run_args(rt, ws, eng, command, cwd=cwd, offline=offline, keep=keep, interactive=interactive,
-                               builds=bool((eng.get("sandbox") or {}).get("allow_builds", True)))
+                               builds=bool((eng.get("sandbox") or {}).get("allow_builds", True)),
+                               lab_network=net, extra_env=names, ref=ref)
     if capture:
-        p = subprocess.run(argv, capture_output=True, text=True, errors="replace")
+        p = subprocess.run(argv, capture_output=True, text=True, errors="replace", env=env)
         return p.returncode, (p.stdout or "") + (("\n[stderr]\n" + p.stderr) if p.stderr else "")
-    return subprocess.run(argv).returncode, ""
+    return subprocess.run(argv, env=env).returncode, ""
 
 
 def cmd_update_db(a) -> int:
@@ -186,9 +200,11 @@ def cmd_run(a, rest: list[str]) -> int:
         raise SystemExit("Give the command after --")
     eng = json.loads((ws / "assessment" / "engagement.json").read_text(encoding="utf-8"))
     rt = sandboxlib.find_runtime()
-    ok, why = ready(rt, sandboxlib.image_ref((eng.get("sandbox") or {}).get("variant", "slim")))
+    ref = sandboxlib.image_ref("browser" if a.browser else (eng.get("sandbox") or {}).get("variant", "slim"))
+    ok, why = ready(rt, ref)
     if not ok:
-        print(f"Toolbox not ready: {why}", file=sys.stderr)
+        print(f"Toolbox not ready: {why}" + (" (python scripts/toolbox.py build --variant browser)" if a.browser else ""),
+              file=sys.stderr)
         return 4
     cmd = " ".join(rest)
     allowed, reason = guardlib.decide(ws, "Bash", {"command": cmd})
@@ -197,9 +213,18 @@ def cmd_run(a, rest: list[str]) -> int:
         print(f"DENIED by vapt-squad scope gate: {reason}", file=sys.stderr)
         return 3
     cwd = Path(a.cwd).expanduser().resolve() if a.cwd else None
-    code, out = run_in_box(rt, ws, eng, cmd, cwd=cwd, offline=a.offline, keep=a.keep_container, capture=True)
+    if a.lab and (eng.get("lab") or {}).get("status") != "up":
+        print("No running lab for this engagement: python scripts/lab.py up", file=sys.stderr)
+        return 4
+    code, out = run_in_box(rt, ws, eng, cmd, cwd=cwd, offline=a.offline, keep=a.keep_container, capture=True, lab=a.lab,
+                           ref=ref)
+    if a.lab:  # never echo lab secrets back into transcripts or the evidence chain
+        import lab as labmod
+        for k, v in labmod.lab_env(ws).items():
+            if k.endswith(("_PASSWORD", "_SESSION", "_TOKEN")) and v:
+                out = out.replace(v, f"${k}")
     sys.stdout.write(out)
-    rec = guardlib.append_chain(ws, "Bash", {"command": cmd, "where": "toolbox", "exit": code}, out,
+    rec = guardlib.append_chain(ws, "Bash", {"command": cmd, "where": "toolbox-lab" if a.lab else "toolbox", "exit": code}, out,
                                 agent=a.agent, decision="allowed")
     hits = guardlib.tripwire(out)
     if hits:
@@ -227,11 +252,16 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("action", choices=["doctor", "pull", "build", "update-db", "run", "shell"])
     ap.add_argument("--workspace")
-    ap.add_argument("--variant", choices=["slim", "full"], default="slim")
+    ap.add_argument("--variant", choices=["slim", "browser", "full"], default="slim")
     ap.add_argument("--agent", default="")
     ap.add_argument("--cwd", help="working directory (a host path inside the target or workspace)")
     ap.add_argument("--offline", action="store_true", help="no network inside the container")
+    ap.add_argument("--lab", action="store_true",
+                    help="join the engagement's lab network (reaches the lab app at $VAPT_LAB_URL, nothing else) with the "
+                         "lab account variables set")
     ap.add_argument("--keep-container", action="store_true", help="debugging: keep the container after the command")
+    ap.add_argument("--browser", action="store_true",
+                    help="use the browser variant (headless Chromium, Playwright, vapt-browse) for this command")
     ap.add_argument("--no-verify", action="store_true", help="pull without checking the signature")
     argv = sys.argv[1:]
     rest = []

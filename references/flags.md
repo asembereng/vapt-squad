@@ -32,7 +32,7 @@ Flags can come from the command line, from a config file (`--config engagement.y
 ### Isolation (containers are optional)
 | Flag | Values | Default | Meaning |
 |---|---|---|---|
-| `--sandbox` | `ask`, `none`, `toolbox`, `lab`, `sealed` | `ask` | How the run is isolated. `ask`: preflight checks the machine, recommends an option from who wrote the code, and the agent shows the options to the person, who chooses. `none`: tools on this machine. `toolbox`: scanners in a locked-down container that sees the code read-only (`scripts/toolbox.py`). `lab` (v1.6) and `sealed` (v1.7) are designed but not yet available. See `references/sandbox.md`. |
+| `--sandbox` | `ask`, `none`, `toolbox`, `lab`, `sealed` | `ask` | How the run is isolated. `ask`: preflight checks the machine, recommends an option from who wrote the code, and the agent shows the options to the person, who chooses. `none`: tools on this machine. `toolbox`: scanners in a locked-down container that sees the code read-only (`scripts/toolbox.py`). `lab`: toolbox plus a throwaway running copy of a Django or Laravel app for P2/P3 proof (`scripts/lab.py`, `references/labs.md`). `sealed` (v1.7) is designed but not yet available. See `references/sandbox.md`. |
 | `--allow-builds` | flag | off without a container, on in the toolbox | Allow steps that execute the target's own code: package installs, Gradle/Maven/MSBuild, CodeQL builds of compiled languages. Without a container they run on your machine with your rights. |
 | `--unattended` | flag | auto (CI variables) | No person is present to choose. With `--sandbox ask` the run uses `toolbox` when a ready image exists, otherwise `none` with build steps off, and records the decision. |
 | config `sandbox_pull` | true/false | false | Unattended runs may download the toolbox image. |
@@ -132,7 +132,7 @@ Preflight applies these rules. They encode practice from OWASP WSTG/ASVS, PTES, 
 | S8 | `--end-date` in the past or malformed | The authorisation window has closed. |
 | S9 | A credential written literally in the config's `auth` block | Credentials in files end up in repositories and reports. Name environment variables instead, and rotate anything already shared. |
 | S10 | `--validate-auth` without an `auth` block | There is nothing to validate. |
-| S11 | `--sandbox` choice that cannot run here: no working container runtime, an image that does not match this version, or `lab`/`sealed` before their release | Choose an available option; preflight lists them. |
+| S11 | `--sandbox` choice that cannot run here: no working container runtime, an image that does not match this version, `lab` for a stack without a lab template, or `sealed` before its release | Choose an available option; preflight lists them. |
 
 ### WARN: needs explicit confirmation
 | ID | Rule | Why |

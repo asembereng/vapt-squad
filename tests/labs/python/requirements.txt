@@ -1,0 +1,3 @@
+# vapt-squad lab smoke-test app. Never deploy.
+fastapi
+uvicorn

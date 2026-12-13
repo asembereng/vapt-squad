@@ -1,7 +1,8 @@
 date,vapt_squad,pack,depth,engine,model,cross_model,planted,found,recall,severity_exact,severity_within_one,unmatched_findings,minutes,cost_usd,notes
-2026-12-12,1.4.0,go,standard,single,claude-opus-5-5,,11,10,0.909,7/10,10/10,3,24.9,9.05,"rescored with alternative CWEs (raw scorer: 9/11)"
-2026-12-12,1.4.0,django,standard,single,claude-opus-5-5,,8,7,0.875,1/7,5/7,3,12.8,4.81,"v1.4.0 sample app had no urls.py: 6 findings left Disputed on reachability"
-2026-12-12,1.4.0,laravel,standard,single,claude-opus-5-5,,7,5,0.714,2/5,5/5,0,17.4,5.02,"CSRF and XSS found but rejected by the validator: v1.4.0 sample app had no web routes (raw scorer: 4/7)"
-2026-12-12,1.4.1,django,standard,single,claude-opus-5-5,,8,8,1.000,3/8,6/8,5,24.9,7.87,"rerun after the v1.4.1 fixes; maker-checker found by A01"
-2026-12-12,1.4.1,laravel,standard,single,claude-opus-5-5,,7,7,1.000,3/7,6/7,0,34,5.29,"rerun after the v1.4.1 fixes; time is wall clock (the session paused and resumed); CSRF left Disputed (no bootstrap/app.php); XSS rated Info as self-only"
-2026-12-12,1.4.3,go,standard,single,claude-opus-5-5,,11,9,0.818,7/9 (technical),9/9 (technical),4,~20,5.92,"rerun with reference CVSS vectors set before the run; two planted issues found under other CWEs (see report); validator rightly rejected the int32 item; 3 CVSS scores mis-computed from correct vectors (no cvss package)"
+2026-12-12,1.4.0,go,standard,single,claude-opus-5-5,,11,10,0.909,7/10,10/10,3,24.9,9.05,rescored with alternative CWEs (raw scorer: 9/11)
+2026-12-12,1.4.0,django,standard,single,claude-opus-5-5,,8,7,0.875,1/7,5/7,3,12.8,4.81,v1.4.0 sample app had no urls.py: 6 findings left Disputed on reachability
+2026-12-12,1.4.0,laravel,standard,single,claude-opus-5-5,,7,5,0.714,2/5,5/5,0,17.4,5.02,CSRF and XSS found but rejected by the validator: v1.4.0 sample app had no web routes (raw scorer: 4/7)
+2026-12-12,1.4.1,django,standard,single,claude-opus-5-5,,8,8,1.000,3/8,6/8,5,24.9,7.87,rerun after the v1.4.1 fixes; maker-checker found by A01
+2026-12-12,1.4.1,laravel,standard,single,claude-opus-5-5,,7,7,1.000,3/7,6/7,0,34,5.29,rerun after the v1.4.1 fixes; time is wall clock (the session paused and resumed); CSRF left Disputed (no bootstrap/app.php); XSS rated Info as self-only
+2026-12-12,1.4.3,go,standard,single,claude-opus-5-5,,11,9,0.818,7/9 (technical),9/9 (technical),4,~20,5.92,rerun with reference CVSS vectors set before the run; two planted issues found under other CWEs (see report); validator rightly rejected the int32 item; 3 CVSS scores mis-computed from correct vectors (no cvss package)
+2026-12-13,1.6.0,django,standard,single,claude-opus-5-5,,8,7,0.875,6/7,7/7,2,28,7.20,"first lab run (Django lab): 3 findings proven on canary records (P3) and 2 shown on the lab (P2), against all P1 in earlier runs; GT-01 (hard-coded SECRET_KEY) reported inside F-403 with the other settings issues under CWE-489 (scoring artefact); Laravel lab run stopped early by a safety classifier (not scored)"

@@ -248,7 +248,7 @@ Borrowed from Shannon: writable overlays on the read-only code mount, git worktr
 | Release | Scope |
 |---|---|
 | **1.5** (shipped) | `--sandbox` choice prompt and recommendation rules; builds off by default in `none`; safer unattended fallback; toolbox `slim` (amd64 + arm64), `toolbox.py`, preflight and scanner integration, CVSS recomputed by script, CI build and signing |
-| **1.6** | Labs for Node, Django, FastAPI, Laravel, Spring Boot, Go; seed and canary data; snapshot/reset; P2/P3 proof workflow; benchmarks with labs |
+| **1.6** (shipped) | Labs for Django, Laravel, Spring Boot, FastAPI, Flask, Node.js, Go and Rust (`scripts/lab.py`, `references/labs.md`) with PostgreSQL, MariaDB, Redis and MongoDB lab containers; synthetic accounts with sessions or tokens; canary records; in-app and HTTP seed hooks; reset; P2/P3 proof workflow with canary checks in the validator; lab credentials masked; `browser` toolbox variant with a scope-limited, redacting Playwright helper |
 | **1.7** | Sealed mode with the host-side key proxy; optional gVisor/microVM runtime; `full` variant with offline databases; second-wave labs |
 
 ## 11. Risks and open questions

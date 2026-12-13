@@ -24,6 +24,9 @@ Recheck this file whenever a version changes (release checklist).
 | WordPress Coding Standards | 3.4.1 | MIT | https://github.com/WordPress/WordPress-Coding-Standards |
 | PHPCSUtils, PHPCSExtra | 1.2.3, 1.5.1 | LGPL-3.0 | https://github.com/PHPCSStandards |
 | phpcodesniffer-composer-installer | 1.2.1 | MIT | https://github.com/PHPCSStandards/composer-installer |
+| **browser variant only:** Chromium (Debian package) | per SBOM | BSD-3-Clause and others (see `/usr/share/doc/chromium/copyright`) | https://www.chromium.org |
+| **browser variant only:** Playwright for Python | 1.66.0 | Apache-2.0 | https://github.com/microsoft/playwright-python |
+| **browser variant only:** greenlet | 3.5.6 | MIT AND PSF-2.0 | https://github.com/python-greenlet/greenlet |
 
 Exact Python dependency versions are pinned with hashes in `tools.txt` and `checkov.txt`; PHP versions in `php/composer.lock`.
 

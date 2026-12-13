@@ -1,6 +1,6 @@
 {
   "name": "vapt-squad",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Independent multi-agent VAPT (vulnerability assessment & penetration testing) skill for Claude Code, Codex, Gemini CLI, OpenCode, Cursor and other Agent Skills tools: enforced guardrails, validator agents, CVSS 4.0 + mission impact, EN/FR reports, SARIF, CI gate.",
   "keywords": ["agent-skills", "skill", "claude-code", "codex", "gemini-cli", "opencode", "pentest", "penetration-testing", "vapt", "security-audit", "appsec", "owasp", "sarif", "multi-agent"],
   "homepage": "https://asembereng.github.io/vapt-squad/",
