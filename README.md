@@ -8,6 +8,8 @@ A lead agent plans the engagement and coordinates up to 13 specialists; an indep
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Agent Skills](https://img.shields.io/badge/Agent%20Skills-SKILL.md-black)](https://agentskills.io)
 
+**Project page: <https://asembereng.github.io/vapt-squad/>**
+
 Works in **Claude Code, OpenAI Codex, Gemini CLI, OpenCode, Cursor, GitHub Copilot** and other tools that read the open Agent Skills format, with cloud or self-hosted models.
 
 > **Authorised use only.** Assess systems you own or have written permission to test. See [Responsible use](#responsible-use).
