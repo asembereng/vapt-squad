@@ -2,6 +2,26 @@
 
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] – 2026-12-14
+
+### Added
+- **Sealed mode: `--sandbox sealed`** and `python scripts/toolbox.py seal`. The AI agent itself (Claude Code 2.1.346 or Codex 0.177.4, from a locked npm package) runs inside the toolbox on an internal network with no route out, with the engagement folder read-write, the targets and the skill read-only at their host paths, its own home volume and, when a lab is up, the lab network. Its AI credential is a placeholder: a separate **key proxy** container (`assets/toolbox/sealed/key_proxy.py`, standard library) holds the real `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` or `OPENAI_API_KEY`, forwards only that provider's API paths over HTTPS, strips the agent's credential and cookies, and logs one line per request (no bodies) to `assessment/sealed/`. Sessions are recorded in the evidence chain. `--prompt FILE` for one-shot runs, `--agent shell` to inspect the environment, `--keep-home` to keep the agent's settings.
+- Inside a vapt-squad container (`VAPT_IN_TOOLBOX=1`) scanners and `toolbox.py run` execute directly (still gated and recorded), scanners run offline, preflight keeps the sealed mode, and `lab.py` lifecycle commands refuse with a note to run them on the host. The guardrail hooks are installed into the sealed agent's settings at start.
+- **Stronger container runtimes:** config `sandbox_runtime` (or `VAPT_OCI_RUNTIME`), e.g. `runsc` (gVisor) or `kata`, passed as `--runtime` to every toolbox, lab, database and sealed container; preflight stops (S11) when the engine does not offer it.
+- **`full` toolbox variant:** slim plus CodeQL 2.27.6 (bundle checked by SHA-256; runs only with `VAPT_ENABLE_CODEQL=1` because of its licence), the .NET 9 SDK, a Java 21 runtime with OWASP Dependency-Check 12.1.0 (new scanner step for Java projects; NVD data via `toolbox.py update-db --variant full` with `NVD_API_KEY`), cargo and cargo-deny 0.22.3. `sealed` and `full` are built, scanned, signed and attested by the image workflow.
+- **Labs for ASP.NET Core and WordPress.** .NET: `dotnet publish` with the .NET 9 or 10 SDK chosen from the target framework, connection strings for the database containers. WordPress: a plugin, theme or site's `wp-content` installed into WordPress 6 / PHP 8.3 with a MariaDB container and wp-cli, accounts with matching WordPress roles and application passwords, and a private canary post per account. New `VAPT_LAB_<KEY>_AUTH` variable with a ready `Authorization` header value.
+- Smoke-test apps for .NET and WordPress in `tests/labs/`; a mock AI service (`tests/sealed/mock_ai.py`) and tests for the proxy, the sealed command's arguments, the sealed option and in-container runs.
+
+### Changed
+- Preflight recommends `sealed` for client and third-party code whenever it can run (sealed image, supported agent, credential set), and otherwise explains what is missing. Sealed mode always uses the `sealed` image variant.
+- `install_hooks.py` writes `python3` as the interpreter when it is on the PATH, so the same settings work on the host and in the sealed container.
+
+### Tested
+- Sealed mode end to end on arm64 Docker with a mock AI service: the real Claude Code CLI in the sealed container answered a prompt through the proxy; the mock received the injected key on every request and never the placeholder; the agent container had no internet, could not reach the AI service directly, had no Docker socket, no SSH folder and a read-only root filesystem, wrote only to the engagement folder, and ran a gated scanner command in place; the proxy refused a non-API path. The key appeared nowhere in the assessment folder. A run with a real AI key needs the person's own credential and was not part of these checks.
+- gVisor and Kata could not be tested on Docker Desktop (runc only); their arguments and the preflight check are unit-tested.
+- .NET and WordPress labs built, seeded and reset on arm64: in the .NET smoke app a second user read the admin's canary note; in WordPress the core API refused a user the admin's private canary post (403) while the smoke plugin's flawed route returned it.
+- `full` image built on arm64 (4.8 GB): CodeQL was recorded as skipped without `VAPT_ENABLE_CODEQL`, and with it ran on the Rust sample app; cargo-deny (Rust) and `dotnet list package` (.NET) ran in the container. The `sealed` image is 3.9 GB.
+
 ## [1.6.0] – 2026-12-13
 
 ### Added

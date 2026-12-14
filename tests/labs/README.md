@@ -12,10 +12,12 @@ accounts. Never deploy them.
 | spring | Spring Boot | in memory | `--server.port` | Maven build, fat jar |
 | go | net/http | in memory | `PORT` | Go build, main package detection |
 | rust | axum | in memory | hard-coded 8080 | release build, port detection |
+| dotnet | ASP.NET Core minimal API | in memory | `ASPNETCORE_URLS` from `PORT` | .NET SDK choice, `dotnet publish`, assembly detection |
+| wordpress | a plugin with a REST route | MariaDB (lab container) | Apache on 8000 | plugin install and activation, in-app seed with application passwords, private canary posts |
 
 API: `POST /api/register {username,password}`, `POST /api/login {username,password}` → `{token}`,
 `POST /api/notes {title}` and `GET /api/notes/{id}` with `Authorization: Bearer <token>`, `GET /` → `ok`.
-Each folder has the same `vapt-lab-seed-http.py`, which registers the lab accounts, logs them in and creates
+The WordPress plugin is different: its flaw is `GET /wp-json/vapt-smoke/v1/note/{id}`, which returns any post, private ones included, to any logged-in user, and the lab seeds it itself (no hook). The other folders have the same `vapt-lab-seed-http.py`, which registers the lab accounts, logs them in and creates
 one canary note per account.
 
 Run one (needs Docker and the toolbox image):

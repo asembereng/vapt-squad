@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -58,10 +59,12 @@ class Runner:
 
     def __init__(self, ws: Path, eng: dict, offline: bool = False):
         self.ws, self.eng = ws, eng
-        self.offline = offline or bool((eng.get("sandbox") or {}).get("offline"))
+        # the sealed container has no internet at all: tools use only what is cached (toolbox.py update-db beforehand)
+        self.offline = offline or bool((eng.get("sandbox") or {}).get("offline")) or os.environ.get("VAPT_SEALED") == "1"
         sb = eng.get("sandbox") or {}
         self.mode = sb.get("mode", "none")
-        self.box = self.mode in sandboxlib.CONTAINER_MODES
+        # inside the sealed container the tools are installed right here: run them directly (no nested containers)
+        self.box = self.mode in sandboxlib.CONTAINER_MODES and not sandboxlib.in_toolbox()
         self.builds = bool(sb.get("allow_builds", False))
         self.variant = sb.get("variant", "slim")
         self.rt = sandboxlib.find_runtime() if self.box else {}
@@ -209,7 +212,14 @@ def main() -> int:
                 rec("codeql", "n/a", note="no CodeQL-supported language detected")
             elif not R.have("codeql"):
                 rec("codeql", "missing")
-            for lang in langs if R.have("codeql") else []:
+            codeql_ok = bool(R.have("codeql"))
+            if langs and codeql_ok and (R.box or sandboxlib.in_toolbox()) and R.variant == "full" \
+                    and os.environ.get("VAPT_ENABLE_CODEQL") != "1":
+                codeql_ok = False
+                rec("codeql", "skipped", note="the CodeQL bundled in the full toolbox is free only for open-source code and "
+                    "academic research; set VAPT_ENABLE_CODEQL=1 if your use is covered (open source, or a GitHub Code "
+                    "Security licence)")
+            for lang in langs if codeql_ok else []:
                 db = out / f"codeql-db-{lang}{sfx}"
                 f = out / f"codeql-{lang}{sfx}.sarif"
                 bm = ["--build-mode=autobuild"] if lang in COMPILED else ["--build-mode=none"]
@@ -317,6 +327,18 @@ def main() -> int:
                 rec("dotnet", "ok" if f.exists() else "failed", f.name)
             else:
                 rec("dotnet", "missing")
+
+        if want("dependency-check") and "java-spring" in stacks and (R.box or sandboxlib.in_toolbox()) \
+                and R.have("dependency-check"):
+            f = out / f"dependency-check{sfx}.json"
+            dc = ["dependency-check", "--scan", str(target), "--format", "JSON", "--out", str(f), "--data",
+                  "/cache/dependency-check", "--disableAssembly", "--prettyPrint"]
+            if R.offline or not os.environ.get("NVD_API_KEY"):
+                dc.append("--noupdate")  # without an NVD API key the first download takes hours; use the cached data
+            code, log = R(dc, ws, a.timeout)
+            rec("dependency-check", "ok" if f.exists() else "failed", f.name,
+                note="" if f.exists() else ("no NVD data cached yet: set NVD_API_KEY and run toolbox.py update-db --variant full"
+                                            if "--noupdate" in dc else log[-200:]))
 
         if want("checkov") and any(s in stacks for s in ("containers-iac", "m365-azure")):
             ck = [c for c in (".checkov.yaml", ".checkov.yml") if (target / c).exists()

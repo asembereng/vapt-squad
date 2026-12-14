@@ -8,7 +8,8 @@ Modes
   none     tools run on this machine; steps that execute the target's code are off by default
   toolbox  scanners run in the toolbox container (target read-only, no host secrets mounted)
   lab      toolbox + a throwaway copy of the app on an internal network (Django, Laravel; scripts/lab.py)
-  sealed   lab + the agent itself inside, AI key held by a host-side proxy      (planned: 1.7)
+  sealed   the agent itself runs in the toolbox (plus the lab, if one is up); its AI key stays in a
+           separate proxy container that can reach only the AI service (scripts/toolbox.py seal)
 
 Standard library only.
 """
@@ -23,17 +24,24 @@ from pathlib import Path
 
 MODES = ("ask", "none", "toolbox", "lab", "sealed")
 CONTAINER_MODES = ("toolbox", "lab", "sealed")
-PLANNED = {"sealed": "1.7"}  # designed, not yet shipped
-LAB_STACKS = ("django", "laravel", "java-spring", "python-web", "node", "go", "rust")  # preflight stack names with a lab
+PLANNED: dict[str, str] = {}  # modes designed but not shipped in this version
+LAB_STACKS = ("django", "laravel", "java-spring", "python-web", "node", "go", "rust", "dotnet", "wordpress")  # preflight stack names with a lab
 IMAGE_REPO = "ghcr.io/asembereng/vapt-squad-toolbox"
 PROTOCOL = "1"  # bump when the image layout or tool set changes incompatibly
 PROTOCOL_LABEL = "io.vapt-squad.protocol"
 SOURCE_LABEL = "io.vapt-squad.source"
 CACHE_VOLUME = "vapt-squad-cache"
-APPROX_DOWNLOAD = {"slim": "about 1.8 GB on disk", "browser": "about 2.4 GB on disk", "full": "about 4.5 GB on disk"}
+APPROX_DOWNLOAD = {"slim": "about 1.8 GB on disk", "browser": "about 2.4 GB on disk", "sealed": "about 4 GB on disk",
+                   "full": "about 5 GB on disk"}
+# sealed mode: agent CLI -> (provider the key proxy talks to, credential variables the proxy accepts, base-URL variable)
+SEAL_AGENTS = {"claude": ("anthropic", ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"), "ANTHROPIC_BASE_URL"),
+               "codex": ("openai", ("OPENAI_API_KEY",), "OPENAI_BASE_URL")}
+# stronger OCI runtimes the person may ask for (sandbox_runtime / --runtime); runc is the default
+OCI_RUNTIMES = {"runsc": "gVisor", "kata": "Kata Containers", "kata-runtime": "Kata Containers",
+                "kata-qemu": "Kata Containers", "kata-fc": "Kata Containers (Firecracker)", "runc": "runc", "crun": "crun"}
 CI_ENV = ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "JENKINS_URL", "TF_BUILD", "CIRCLECI", "TEAMCITY_VERSION")
 # names of variables passed into the toolbox when set (values never appear on the command line)
-PASS_ENV = ("NVD_API_KEY", "WPSCAN_API_TOKEN", "SEMGREP_APP_TOKEN")
+PASS_ENV = ("NVD_API_KEY", "WPSCAN_API_TOKEN", "SEMGREP_APP_TOKEN", "VAPT_ENABLE_CODEQL")
 # tools inside each toolbox variant (run_scanners.py uses these when the sandbox mode is a container mode)
 TOOLBOX_TOOLS = {
     "slim": {"semgrep", "bandit", "pip-audit", "checkov", "gitleaks", "trivy", "osv-scanner", "hadolint", "go", "gosec",
@@ -41,6 +49,7 @@ TOOLBOX_TOOLS = {
 }
 TOOLBOX_TOOLS["full"] = TOOLBOX_TOOLS["slim"] | {"codeql", "java", "dependency-check", "dotnet", "cargo", "cargo-deny"}
 TOOLBOX_TOOLS["browser"] = TOOLBOX_TOOLS["slim"] | {"chromium", "playwright", "vapt-browse"}
+TOOLBOX_TOOLS["sealed"] = TOOLBOX_TOOLS["browser"] | {"claude", "codex"}
 COMPOSE_NAMES = ("compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml")
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,6 +64,39 @@ def image_ref(variant: str = "slim") -> str:
     return os.environ.get("VAPT_TOOLBOX_IMAGE") or f"{IMAGE_REPO}:{skill_version()}-{variant}"
 
 
+def in_toolbox() -> bool:
+    """True inside a vapt-squad container (toolbox runs and sealed sessions): tools run directly, no nesting."""
+    return os.environ.get("VAPT_IN_TOOLBOX") == "1"
+
+
+def seal_credentials(agent: str = "claude") -> list[str]:
+    """Names (never values) of the credential variables set for a sealed agent."""
+    return [v for v in SEAL_AGENTS.get(agent, ("", ()))[1] if os.environ.get(v)]
+
+
+def oci_runtime_check(rt: dict, wanted: str) -> str:
+    """'' when the stronger runtime is usable, otherwise the reason it is not."""
+    if not wanted:
+        return ""
+    if not rt.get("ok"):
+        return "no container runtime"
+    if rt.get("name", "").startswith("podman") or rt.get("name") == "nerdctl":
+        names = rt.get("runtimes") or []
+        return "" if (not names or wanted in names) else f"{rt['name']} does not list the {wanted} runtime"
+    names = rt.get("runtimes") or []
+    if wanted not in names:
+        have = ", ".join(sorted(names)) or "none reported"
+        return f"{rt.get('name')} has no '{wanted}' runtime configured (available: {have})"
+    return ""
+
+
+def runtime_args(eng_or_sb: dict) -> list[str]:
+    """['--runtime', name] when the engagement asked for a stronger OCI runtime, else []."""
+    sb = eng_or_sb.get("sandbox", eng_or_sb) if isinstance(eng_or_sb, dict) else {}
+    name = (sb or {}).get("oci_runtime") or os.environ.get("VAPT_OCI_RUNTIME", "")
+    return ["--runtime", name] if name else []
+
+
 def is_unattended(flag: bool = False) -> bool:
     return bool(flag) or os.environ.get("VAPT_UNATTENDED") == "1" or any(os.environ.get(v) for v in CI_ENV)
 
@@ -65,6 +107,15 @@ def _run(cmd: list[str], timeout: int = 15) -> tuple[int, str]:
         return p.returncode, (p.stdout or "") + (p.stderr or "")
     except (OSError, subprocess.TimeoutExpired) as e:
         return 1, str(e)
+
+
+def _runtimes(info: dict) -> list[str]:
+    """OCI runtimes the engine offers (Docker: info.Runtimes; Podman: host.ociRuntime and the configured list)."""
+    if isinstance(info.get("Runtimes"), dict):
+        return sorted(info["Runtimes"])
+    host = info.get("host") or {}
+    name = (host.get("ociRuntime") or {}).get("name")
+    return [name] if name else []
 
 
 def find_runtime() -> dict:
@@ -89,7 +140,8 @@ def find_runtime() -> dict:
               "version": info.get("ServerVersion") or (info.get("version") or {}).get("Version") or "",
               "arch": info.get("Architecture") or host.get("arch") or "",
               "mem_bytes": info.get("MemTotal") or host.get("memTotal") or 0,
-              "rootless": bool((host.get("security") or {}).get("rootless")) or "rootless" in json.dumps(info.get("SecurityOptions", []))}
+              "rootless": bool((host.get("security") or {}).get("rootless")) or "rootless" in json.dumps(info.get("SecurityOptions", [])),
+              "runtimes": _runtimes(info)}
         return rt
     return {"ok": False, "name": "", "path": "", "version": "", "arch": "", "mem_bytes": 0, "rootless": False,
             "error": "; ".join(tried) or "no Docker, Podman or nerdctl found"}
@@ -133,12 +185,21 @@ LOSS = {
 def assess(owner: str, local_paths: list[Path], requested: str = "ask", allow_builds: bool | None = None,
            stacks: list[str] | None = None,
            unattended: bool = False, pull_allowed: bool = False, variant: str = "slim", probe: bool = True,
-           offline: bool = False) -> dict:
+           offline: bool = False, agent: str = "claude", oci_runtime: str = "") -> dict:
     """Decide the sandbox mode. Returns a dict stored in engagement.json under 'sandbox'.
 
     'mode' is 'ask' when a person must still choose (the agent shows 'options' and reruns preflight).
     'stop' / 'warn' hold (code, message, fix) tuples for preflight.
     """
+    if in_toolbox():  # preflight rerun by the agent inside the sealed container: nothing to probe, keep the mode
+        mode = requested if requested in CONTAINER_MODES else "sealed"
+        return {"requested": requested or "ask", "mode": mode, "ideal": mode, "recommended": mode, "inside": True,
+                "reason": "running inside the vapt-squad container", "options": [], "decision": "",
+                "unattended": bool(unattended), "allow_builds": True if allow_builds is None else bool(allow_builds),
+                "variant": "sealed" if mode == "sealed" else variant, "offline": bool(offline), "agent": agent,
+                "oci_runtime": oci_runtime, "sealed": {}, "runtime": {"ok": True, "name": "inside-container"},
+                "image": {}, "disk_free_gb": None, "buildable": app_buildable(local_paths),
+                "lab_stack": next((s for s in (stacks or []) if s in LAB_STACKS), ""), "stop": [], "warn": []}
     rt = find_runtime() if probe else {"ok": False, "error": "not checked"}
     ref = image_ref(variant)
     labels = image_labels(rt, ref) if probe else None
@@ -150,6 +211,11 @@ def assess(owner: str, local_paths: list[Path], requested: str = "ask", allow_bu
     except OSError:
         free_gb = None
     buildable = app_buildable(local_paths)
+    seal_ref = image_ref("sealed")
+    seal_labels = image_labels(rt, seal_ref) if probe else None
+    seal_ready = seal_labels is not None and str(seal_labels.get(PROTOCOL_LABEL, "")) == PROTOCOL
+    creds = seal_credentials(agent)
+    runtime_problem = oci_runtime_check(rt, oci_runtime) if probe else ""
     lab_stack = next((s for s in (stacks or []) if s in LAB_STACKS), "")
     untrusted = owner in ("client", "third-party")
     ideal = "sealed" if untrusted else ("lab" if lab_stack else "toolbox")
@@ -164,6 +230,17 @@ def assess(owner: str, local_paths: list[Path], requested: str = "ask", allow_bu
             avail, why = False, rt.get("error", "no container runtime")
         elif present and not proto_ok:
             avail, why = False, f"image {ref} does not match this skill version (rebuild or pull it)"
+        elif m == "sealed" and os.name == "nt":
+            avail, why = False, "not supported on Windows hosts yet (use WSL 2, or a Linux or macOS machine)"
+        elif m == "sealed" and agent not in SEAL_AGENTS:
+            avail, why = False, f"agent '{agent}' cannot be sealed yet (supported: {', '.join(SEAL_AGENTS)})"
+        elif m == "sealed" and not creds:
+            avail, why = False, ("needs " + " or ".join(SEAL_AGENTS[agent][1]) + " set where it is started; "
+                                 "the key goes to the proxy container only")
+        elif m == "sealed":
+            avail, why = True, ("sealed image ready" if seal_ready else
+                                f"sealed image not on this machine yet ({APPROX_DOWNLOAD['sealed']}; toolbox.py build --target sealed)") + \
+                f"; agent {agent}" + (f"; plus the {lab_stack} lab" if lab_stack else "")
         elif m == "lab" and not lab_stack:
             avail, why = False, f"no lab template for this stack yet (labs exist for {', '.join(LAB_STACKS)})"
         elif m == "lab":
@@ -214,9 +291,19 @@ def assess(owner: str, local_paths: list[Path], requested: str = "ask", allow_bu
     elif mode in ("toolbox", "lab") and present and not proto_ok:
         stop.append(("S11", f"Toolbox image {ref} does not match this skill version (protocol {labels.get(PROTOCOL_LABEL)!r}, expected {PROTOCOL!r}).",
                      "Run: python scripts/toolbox.py pull   (or build)."))
+    elif mode == "sealed" and not next(o for o in options if o["mode"] == "sealed")["available"]:
+        stop.append(("S11", "--sandbox sealed is not available here: " + next(o for o in options if o["mode"] == "sealed")["reason"] + ".",
+                     "Fix that, or choose lab or toolbox."))
     elif mode in ("toolbox", "lab") and not present:
         warn.append(("W17", f"Toolbox image {ref} is not on this machine yet ({APPROX_DOWNLOAD[variant]}).",
                      "Run: python scripts/toolbox.py pull   (or: toolbox.py build) before scripts/run_scanners.py."))
+    if mode == "sealed" and not seal_ready and not stop:
+        warn.append(("W17", f"Sealed image {seal_ref} is not on this machine yet ({APPROX_DOWNLOAD['sealed']}).",
+                     "Run: python scripts/toolbox.py build --target sealed   (or pull) before toolbox.py seal."))
+    if oci_runtime and runtime_problem:
+        stop.append(("S11", f"sandbox_runtime {oci_runtime!r} was requested but cannot be used: {runtime_problem}.",
+                     "Install and register it with the container engine (gVisor: runsc install; Kata: kata-deploy), "
+                     "or remove sandbox_runtime to use the default runtime."))
     if mode == "ask":
         warn.append(("W16", "How this assessment runs has not been chosen yet.",
                      "Show the person the sandbox options below with the recommendation, then rerun preflight with --sandbox <choice>."))
@@ -229,12 +316,14 @@ def assess(owner: str, local_paths: list[Path], requested: str = "ask", allow_bu
     if mode == "none" and owner in ("client", "third-party") and not unattended:
         warn.append(("W19", f"--sandbox none on {owner} code.",
                      "Hidden instructions in code you did not write are stopped only by guardrails, not by isolation. "
-                     "Prefer --sandbox toolbox (sealed arrives in v1.7)."))
+                     "Prefer --sandbox sealed (or lab/toolbox)."))
 
     return {"requested": requested or "ask", "mode": mode, "ideal": ideal, "recommended": recommended,
             "reason": reason, "options": options, "decision": decision, "unattended": bool(unattended),
-            "allow_builds": builds, "variant": variant, "offline": bool(offline),
-            "runtime": {k: rt.get(k) for k in ("ok", "name", "version", "arch", "mem_bytes", "rootless", "error") if k in rt},
+            "allow_builds": builds, "variant": "sealed" if mode == "sealed" else variant, "offline": bool(offline),
+            "agent": agent, "oci_runtime": oci_runtime,
+            "sealed": {"ref": seal_ref, "ready": seal_ready, "credentials": creds},
+            "runtime": {k: rt.get(k) for k in ("ok", "name", "version", "arch", "mem_bytes", "rootless", "runtimes", "error") if k in rt},
             "image": {"ref": ref, "present": present, "protocol_ok": proto_ok,
                       "source": (labels or {}).get(SOURCE_LABEL, ""), "version": (labels or {}).get("org.opencontainers.image.version", "")},
             "disk_free_gb": free_gb, "buildable": buildable, "lab_stack": lab_stack,
@@ -257,8 +346,9 @@ def choice_text(sb: dict) -> str:
         "lab": "**Lab**: toolbox plus a throwaway copy of the app, on a network with no internet, with fake data, test "
                "accounts and canary records, so findings can be proven safely. Building it installs the app's "
                "dependencies in a container (a few minutes).",
-        "sealed": "**Sealed**: like the lab, and the AI agent itself runs isolated; your AI key stays outside the container. "
-                  "Best for code you did not write.",
+        "sealed": "**Sealed**: the AI agent itself runs inside the container with the tools (and the lab, if there is one), "
+                  "with no internet and none of your files. Its only way out is a small proxy that holds your AI key and can "
+                  "reach only the AI service. Best for code you did not write.",
     }
     lines = ["**How should this assessment run?**", "", machine + ".", ""]
     order = [sb["recommended"]] + [o["mode"] for o in sb["options"] if o["mode"] != sb["recommended"]]
@@ -327,7 +417,7 @@ def run_args(rt: dict, ws: Path, eng: dict, command: list[str] | str, cwd: Path 
              ref: str | None = None, lab_network: str = "", extra_env: list[str] | None = None) -> list[str]:
     """Hardened `<runtime> run` argv for one command in the toolbox."""
     mapping = path_mapping(ws, eng)
-    args = [rt["path"], "run"]
+    args = [rt["path"], "run"] + runtime_args(eng)
     if not keep:
         args.append("--rm")
     if interactive:

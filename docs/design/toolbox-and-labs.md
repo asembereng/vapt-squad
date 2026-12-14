@@ -1,6 +1,6 @@
 # Design: toolbox image, test labs and sealed mode
 
-Status: 1.5 implemented (see `references/sandbox.md`); 1.6 and 1.7 are proposals · Comments welcome in issues.
+Status: 1.5, 1.6 and 1.7 implemented (see `references/sandbox.md` and `references/labs.md`) · Comments welcome in issues.
 
 ## 1. Why
 
@@ -199,9 +199,11 @@ With a lab running, agents can raise findings to:
 
 Proof scripts are saved in `evidence/F-###/` and run through `toolbox run`, so they are logged in the evidence chain. The benchmark sample apps double as lab targets, so the benchmarks can measure P2/P3 rates as well as recall.
 
-## 7. Sealed mode (1.7)
+## 7. Sealed mode (1.7, shipped)
 
-The agent CLI runs inside the toolbox (`toolbox seal --agent claude|codex|gemini`) with the guardrail hooks pre-installed. The user's home directory, SSH keys and cloud credentials are never mounted. A prompt injection hidden in the target can then reach only the workspace and the lab.
+As built: the proxy is a second container (on its own egress network and the sealed internal network) rather than a host process, so it works the same on Linux, macOS and WSL 2; Gemini CLI is not supported yet. Operating details are in `references/sandbox.md` §7.
+
+The agent CLI runs inside the toolbox (`toolbox seal --agent claude|codex`) with the guardrail hooks pre-installed. The user's home directory, SSH keys and cloud credentials are never mounted. A prompt injection hidden in the target can then reach only the workspace and the lab.
 
 **The AI key never enters the container.** If it did, injected code could read it, and the one allowed connection would give it somewhere to use it. Instead:
 - The sealed container sits on an internal network with no route out.
@@ -249,7 +251,7 @@ Borrowed from Shannon: writable overlays on the read-only code mount, git worktr
 |---|---|
 | **1.5** (shipped) | `--sandbox` choice prompt and recommendation rules; builds off by default in `none`; safer unattended fallback; toolbox `slim` (amd64 + arm64), `toolbox.py`, preflight and scanner integration, CVSS recomputed by script, CI build and signing |
 | **1.6** (shipped) | Labs for Django, Laravel, Spring Boot, FastAPI, Flask, Node.js, Go and Rust (`scripts/lab.py`, `references/labs.md`) with PostgreSQL, MariaDB, Redis and MongoDB lab containers; synthetic accounts with sessions or tokens; canary records; in-app and HTTP seed hooks; reset; P2/P3 proof workflow with canary checks in the validator; lab credentials masked; `browser` toolbox variant with a scope-limited, redacting Playwright helper |
-| **1.7** | Sealed mode with the host-side key proxy; optional gVisor/microVM runtime; `full` variant with offline databases; second-wave labs |
+| **1.7** (shipped) | Sealed mode with a key-proxy container (Claude Code, Codex); optional gVisor/Kata runtime (`sandbox_runtime`); `full` variant (CodeQL behind a licence switch, .NET, Java with Dependency-Check, cargo-deny); labs for ASP.NET Core and WordPress |
 
 ## 11. Risks and open questions
 

@@ -87,13 +87,15 @@ You choose how the run is isolated. Preflight checks your machine and recommends
 |---|---|
 | `none` | Tools installed on your machine run directly. Steps that would run the target's own code (package installs, builds) stay **off** unless you pass `--allow-builds`. |
 | `toolbox` | Every scanner runs in a signed, locked-down container that sees the code read-only and none of your files or credentials (about 1.8 GB on disk, amd64 and arm64). Same results on every machine. |
-| `lab` | Toolbox plus a **throwaway running copy of the app** (Django, Laravel, Spring Boot, FastAPI, Flask, Node.js, Go, Rust) with its databases (PostgreSQL, MariaDB, Redis, MongoDB), on a network with no internet, with one synthetic account per role and canary records, so findings are proven on a copy and impact is shown only on canary data. Optional headless browser for proof in web pages. `python scripts/lab.py up`; [references/labs.md](references/labs.md). |
-| `sealed` | Planned for 1.7: the agent itself isolated, with your AI key kept outside the container. |
+| `lab` | Toolbox plus a **throwaway running copy of the app** (Django, Laravel, Spring Boot, FastAPI, Flask, Node.js, Go, Rust, ASP.NET Core, WordPress) with its databases (PostgreSQL, MariaDB, Redis, MongoDB), on a network with no internet, with one synthetic account per role and canary records, so findings are proven on a copy and impact is shown only on canary data. Optional headless browser for proof in web pages. `python scripts/lab.py up`; [references/labs.md](references/labs.md). |
+| `sealed` | **The AI agent itself runs in the container** (Claude Code or Codex), with no internet and none of your files or credentials. Its only way out is a small proxy container that holds your AI key and reaches only the AI service's API. For code you did not write. `python scripts/toolbox.py seal`. |
 
 ```bash
 python scripts/toolbox.py doctor      # what your machine can do
 python scripts/toolbox.py pull        # download and verify the image (cosign)
 ```
+
+Variants: `slim`, `browser`, `sealed`, and `full` (adds CodeQL, .NET, Java with Dependency-Check, cargo-deny). On Linux, set `sandbox_runtime: runsc` (gVisor) or `kata` to run every container under a stronger runtime.
 
 Nothing is downloaded or started without your agreement; in CI the run falls back to the safer option and says so. Details: [references/sandbox.md](references/sandbox.md).
 
@@ -244,8 +246,7 @@ CI runs the tests on Python 3.9, 3.11 and 3.12, with and without the optional pa
 
 ## Roadmap
 
-- More lab templates (WordPress, .NET, Ruby on Rails) and automatic seeding for more frameworks.
-- Sealed mode (1.7): the agent itself in the container, with the AI key held by a host-side proxy; optional gVisor/microVM runtime.
+- More lab templates (Ruby on Rails, Odoo) and automatic seeding for more frameworks; Gemini CLI in sealed mode.
 - Published benchmark results on OWASP Juice Shop, crAPI and seeded business-logic apps.
 - Benchmark runs on the remaining sample apps, with other models and the multi-session engine, and on a real open-source application scored against its later security fixes.
 - More stack packs (Ruby on Rails, Kotlin/Swift native mobile, AWS/GCP, data stores, GraphQL, LLM applications, SAP), more report languages.

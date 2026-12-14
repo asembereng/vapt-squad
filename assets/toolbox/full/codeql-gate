@@ -1,0 +1,9 @@
+#!/bin/sh
+# vapt-squad full toolbox: CodeQL licence gate. GitHub's CodeQL terms allow the CLI only for open-source code,
+# academic research, and customers with a GitHub Code Security (Advanced Security) licence.
+if [ "${VAPT_ENABLE_CODEQL:-}" != "1" ]; then
+  echo "CodeQL is bundled but off: its licence covers open-source code, academic research, or a GitHub Code Security" >&2
+  echo "licence. If your use is covered, set VAPT_ENABLE_CODEQL=1 (toolbox.py passes it into the container)." >&2
+  exit 64
+fi
+exec /opt/codeql/codeql "$@"

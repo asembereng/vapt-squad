@@ -767,7 +767,7 @@ class TestSandbox(unittest.TestCase):
         self.assertEqual(r["recommended"], "toolbox")
         text = self.sb.choice_text(r)
         self.assertIn("Toolbox (recommended)", text)
-        self.assertIn("arrives in v1.7", text)
+        self.assertIn("sealed (needs ANTHROPIC_API_KEY", text)
 
     def test_own_buildable_code_ideal_is_lab(self):
         self.fake_runtime()
@@ -847,6 +847,16 @@ class TestSandbox(unittest.TestCase):
         self.assertNotIn("W16", p.stdout)
         self.assertEqual(json.loads((out / "engagement.json").read_text())["sandbox"]["mode"], "none")
 
+    def test_preflight_inside_the_sealed_container(self):
+        env = dict(os.environ, VAPT_IN_TOOLBOX="1")
+        env.pop("CI", None); env.pop("GITHUB_ACTIONS", None)
+        out = self.tmp / "ws2" / "assessment"
+        p = subprocess.run([PY, str(S / "preflight.py"), "--target", str(self.app), "--profile", "generic",
+                            "--sandbox", "sealed", "--out", str(out)], capture_output=True, text=True, env=env)
+        self.assertIn("running inside the vapt-squad container", p.stdout, p.stdout + p.stderr)
+        self.assertNotIn("S11", p.stdout)
+        self.assertEqual(json.loads((out / "engagement.json").read_text())["sandbox"]["mode"], "sealed")
+
     def test_scanners_skip_build_steps_without_container(self):
         ws = self.tmp / "ws2"
         (ws / "assessment").mkdir(parents=True)
@@ -875,8 +885,9 @@ class TestSandbox(unittest.TestCase):
     def test_dockerfile_pins_every_base_image(self):
         df = (ROOT / "assets" / "toolbox" / "Dockerfile").read_text()
         froms = re.findall(r"^FROM\s+(\S+)", df, re.M) + re.findall(r"^ARG DEBIAN_IMAGE=(\S+)", df, re.M)
+        stages = set(re.findall(r"^FROM\s+\S+\s+AS\s+(\S+)", df, re.M))
         for f in froms:
-            if f.startswith("${") or f in ("slim",):
+            if f.startswith("${") or f in stages:
                 continue
             self.assertRegex(f, r"@sha256:[0-9a-f]{64}$", f)
         self.assertIn("--require-hashes", df)
@@ -899,7 +910,12 @@ class TestLabs(unittest.TestCase):
         d = self.lab.detect(ROOT / "benchmarks" / "fixtures" / "django")
         self.assertEqual((d["stack"], d["settings"], d["app_dir"]), ("django", "scholarships.settings", "."))
         self.assertEqual(self.lab.detect(ROOT / "benchmarks" / "fixtures" / "laravel")["stack"], "laravel")
-        self.assertIsNone(self.lab.detect(ROOT / "benchmarks" / "fixtures" / "dotnet"))
+        d = self.lab.detect(ROOT / "benchmarks" / "fixtures" / "dotnet")
+        self.assertEqual((d["stack"], d["assembly"], d["dotnet"]), ("dotnet", "Clinic.Api", "9.0"))
+        w = self.lab.detect(ROOT / "benchmarks" / "fixtures" / "wordpress")
+        self.assertEqual(w["stack"], "wordpress")
+        self.assertEqual(w["services"], ["mysql"])
+        self.assertIsNone(self.lab.detect(ROOT / "benchmarks" / "fixtures" / "flutter-android"))
 
     def test_detects_smoke_apps_ports_and_databases(self):
         base = ROOT / "tests" / "labs"
@@ -976,7 +992,7 @@ class TestLabs(unittest.TestCase):
             sandboxlib.image_labels = lambda rt, ref: {sandboxlib.PROTOCOL_LABEL: sandboxlib.PROTOCOL}
             r = sandboxlib.assess("ours", [self.tmp], stacks=["django"])
             self.assertEqual(r["recommended"], "lab")
-            r = sandboxlib.assess("ours", [self.tmp], requested="lab", stacks=["dotnet"])
+            r = sandboxlib.assess("ours", [self.tmp], requested="lab", stacks=["odoo"])
             self.assertIn("S11", [x[0] for x in r["stop"]])
             r = sandboxlib.assess("client", [self.tmp], stacks=["laravel"])
             self.assertEqual((r["ideal"], r["recommended"]), ("sealed", "lab"))
@@ -1061,6 +1077,153 @@ class TestPureFunctions(unittest.TestCase):
         self.assertEqual(guardlib.extract_hosts("curl -s https://a.example.com/x"), ["a.example.com"])
         self.assertEqual(guardlib.extract_hosts("cat ./src/app.py | grep x"), [])
         self.assertIn("10.0.0.5", guardlib.extract_hosts("ssh root@10.0.0.5"))
+
+
+class TestSealed(unittest.TestCase):
+    """Sealed mode: the key proxy against a mock AI service (no containers), and the sealed command's arguments."""
+
+    def _free_port(self):
+        import socket
+        with socket.socket() as so:
+            so.bind(("127.0.0.1", 0))
+            return so.getsockname()[1]
+
+    def _wait(self, port):
+        import socket
+        import time
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                return
+            except OSError:
+                time.sleep(0.05)
+        self.fail(f"port {port} did not open")
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.procs = []
+        self.mport, self.pport = self._free_port(), self._free_port()
+        env = dict(os.environ, MOCK_PORT=str(self.mport), MOCK_EXPECT_KEY="sk-test-REAL", MOCK_LOG=str(self.tmp / "mock.jsonl"))
+        self.procs.append(subprocess.Popen([PY, str(ROOT / "tests" / "sealed" / "mock_ai.py")], env=env))
+        env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")}
+        env.update(VAPT_PROXY_PROVIDER="anthropic", ANTHROPIC_API_KEY="sk-test-REAL", VAPT_PROXY_PORT=str(self.pport),
+                   VAPT_PROXY_UPSTREAM=f"http://127.0.0.1:{self.mport}", VAPT_PROXY_ALLOW_INSECURE="1",
+                   VAPT_PROXY_LOG=str(self.tmp / "proxy.jsonl"), VAPT_PROXY_MAX_BODY="1000")
+        self.procs.append(subprocess.Popen([PY, str(ROOT / "assets" / "toolbox" / "sealed" / "key_proxy.py")], env=env,
+                                           stderr=subprocess.DEVNULL))
+        self._wait(self.mport)
+        self._wait(self.pport)
+
+    def tearDown(self):
+        for p in self.procs:
+            p.kill()
+            p.wait()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def req(self, method, path, body=None, headers=None):
+        import http.client
+        c = http.client.HTTPConnection("127.0.0.1", self.pport, timeout=10)
+        c.request(method, path, body=body, headers=headers or {})
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r.status, data
+
+    def test_proxy_swaps_the_placeholder_for_the_real_key(self):
+        body = json.dumps({"model": "m", "max_tokens": 5, "stream": True, "messages": [{"role": "user", "content": "hi"}]})
+        st, data = self.req("POST", "/v1/messages?beta=true", body,
+                            {"x-api-key": "vapt-sealed-placeholder", "Content-Type": "application/json",
+                             "Cookie": "a=b", "anthropic-version": "2023-06-01"})
+        self.assertEqual(st, 200)
+        self.assertIn(b"SEALED-MOCK-REPLY", data)
+        self.assertIn(b"message_stop", data)
+        rec = [json.loads(x) for x in (self.tmp / "mock.jsonl").read_text().splitlines()]
+        self.assertTrue(rec[-1]["cred_ok"])
+        self.assertFalse(rec[-1]["placeholder_seen"])
+        self.assertNotIn("cookie", rec[-1]["headers"])
+        self.assertIn("anthropic-version", rec[-1]["headers"])
+
+    def test_proxy_blocks_other_paths_hosts_and_methods(self):
+        self.assertEqual(self.req("GET", "/v1/files")[0], 403)
+        self.assertEqual(self.req("GET", "/v1/messagesX")[0], 403)
+        self.assertEqual(self.req("GET", "http://evil.example/v1/messages")[0], 403)
+        self.assertEqual(self.req("DELETE", "/v1/messages")[0], 405)
+        self.assertEqual(self.req("POST", "/v1/messages", "x" * 2000, {"Content-Type": "application/json"})[0], 413)
+        log = [json.loads(x) for x in (self.tmp / "proxy.jsonl").read_text().splitlines()]
+        self.assertTrue(any(r.get("blocked") for r in log))
+        text = (self.tmp / "proxy.jsonl").read_text()
+        self.assertNotIn("sk-test-REAL", text)  # the log never holds the credential or bodies
+        self.assertFalse((self.tmp / "mock.jsonl").exists() and "files" in (self.tmp / "mock.jsonl").read_text())
+
+    def test_sealed_arguments_never_carry_the_key(self):
+        import sandboxlib
+        import seal
+        ws = self.tmp / "eng"
+        (ws / "assessment").mkdir(parents=True)
+        tgt = self.tmp / "target"
+        tgt.mkdir()
+        eng = {"targets": {"local": [str(tgt)]}, "allowed_hosts": ["lab-app"],
+               "sandbox": {"mode": "sealed", "oci_runtime": "runsc"}}
+        rt = {"ok": True, "name": "docker", "path": "/usr/bin/docker"}
+        n = seal.names(ws)
+        os.environ["ANTHROPIC_API_KEY"] = "sk-test-SECRET"
+        try:
+            px = seal.proxy_args(rt, ws, eng, n, "anthropic", "ANTHROPIC_API_KEY", "img:sealed")
+            ag = seal.agent_args(rt, ws, eng, n, "claude", "ANTHROPIC_API_KEY", "img:sealed", ["-p", "x"], False,
+                                 ["VAPT_LAB_USER_1_TOKEN"])
+        finally:
+            del os.environ["ANTHROPIC_API_KEY"]
+        joined = " ".join(px + ag)
+        self.assertNotIn("sk-test-SECRET", joined)
+        self.assertIn("ANTHROPIC_API_KEY", px)                              # passed by name only
+        self.assertIn(f"ANTHROPIC_API_KEY={seal.PLACEHOLDER}", ag)          # the agent gets the placeholder
+        self.assertIn("ANTHROPIC_BASE_URL=http://ai-proxy:8080", ag)
+        self.assertEqual(ag[ag.index("--network") + 1], n["net"])
+        self.assertIn(f"{tgt.resolve()}:{tgt.resolve()}:ro", ag)
+        self.assertIn(f"{ws.resolve()}:{ws.resolve()}:rw", ag)
+        self.assertIn(f"{sandboxlib.ROOT}:{sandboxlib.ROOT}:ro", ag)
+        for argv in (px, ag):
+            self.assertIn("--cap-drop", argv)
+            self.assertIn("--read-only", argv)
+            self.assertEqual(argv[argv.index("--runtime") + 1], "runsc")
+        self.assertNotIn("/var/run/docker.sock", joined)
+
+    def test_sealed_option_needs_a_credential(self):
+        import sandboxlib
+        saved = {k: os.environ.pop(k, None) for k in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "VAPT_IN_TOOLBOX")}
+        orig = (sandboxlib.find_runtime, sandboxlib.image_labels)
+        sandboxlib.find_runtime = lambda: {"ok": True, "name": "docker", "path": "/x", "version": "29", "arch": "x86_64",
+                                           "mem_bytes": 0, "rootless": False, "runtimes": ["runc"]}
+        sandboxlib.image_labels = lambda rt, ref: {sandboxlib.PROTOCOL_LABEL: sandboxlib.PROTOCOL}
+        try:
+            r = sandboxlib.assess("client", [self.tmp], requested="sealed")
+            self.assertIn("S11", [x[0] for x in r["stop"]])
+            os.environ["CLAUDE_CODE_OAUTH_TOKEN"] = "tok"
+            r = sandboxlib.assess("client", [self.tmp], requested="sealed")
+            self.assertEqual((r["mode"], r["recommended"]), ("sealed", "sealed"))
+            self.assertEqual(r["sealed"]["credentials"], ["CLAUDE_CODE_OAUTH_TOKEN"])
+            self.assertNotIn("tok", json.dumps(r))
+            r = sandboxlib.assess("client", [self.tmp], requested="sealed", oci_runtime="runsc")
+            self.assertIn("runsc", " ".join(x[1] for x in r["stop"]))  # runc-only engine: stop, do not fall back silently
+            os.environ["VAPT_IN_TOOLBOX"] = "1"
+            r = sandboxlib.assess("client", [self.tmp], requested="sealed")
+            self.assertTrue(r["inside"])
+            self.assertEqual(r["stop"], [])
+        finally:
+            sandboxlib.find_runtime, sandboxlib.image_labels = orig
+            for k, v in saved.items():
+                os.environ.pop(k, None)
+                if v is not None:
+                    os.environ[k] = v
+
+    def test_scanners_run_directly_inside_the_sealed_container(self):
+        import run_scanners
+        os.environ["VAPT_IN_TOOLBOX"] = "1"
+        try:
+            r = run_scanners.Runner(self.tmp, {"sandbox": {"mode": "sealed", "variant": "sealed"}})
+            self.assertFalse(r.box)
+        finally:
+            del os.environ["VAPT_IN_TOOLBOX"]
 
 
 if __name__ == "__main__":

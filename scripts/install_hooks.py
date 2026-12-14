@@ -23,8 +23,16 @@ PRE_MATCHER = "Bash|WebFetch|Read|Grep|Glob|Write|Edit|MultiEdit|NotebookEdit|mc
 POST_MATCHER = "Bash|WebFetch|WebSearch|Write|Edit|MultiEdit|NotebookEdit|mcp__.*"
 
 
+def python_cmd() -> str:
+    """'python3' when it is on PATH (so the same settings work on the host and inside the sealed container,
+    where the skill is mounted at the same path), otherwise this interpreter's full path."""
+    import os
+    import shutil
+    return "python3" if os.name != "nt" and shutil.which("python3") else sys.executable
+
+
 def entry(script: str) -> dict:
-    return {"type": "command", "command": f"{shlex.quote(sys.executable)} {shlex.quote(str(HOOKS / script))}",
+    return {"type": "command", "command": f"{shlex.quote(python_cmd())} {shlex.quote(str(HOOKS / script))}",
             "timeout": 30}
 
 

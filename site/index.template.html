@@ -57,7 +57,7 @@
 <div class="hero" id="top">
   <div class="wrap hero-grid">
     <div class="hero-text">
-      <a class="eyebrow" href="https://github.com/asembereng/vapt-squad/releases/tag/v{{VERSION}}"><span class="dot"></span>v{{VERSION}} · test labs for safe proof</a>
+      <a class="eyebrow" href="https://github.com/asembereng/vapt-squad/releases/tag/v{{VERSION}}"><span class="dot"></span>v{{VERSION}} · sealed mode: the agent in the container, the key outside</a>
       <h1><span class="w1">vapt-</span><span class="w2">squad</span></h1>
       <p class="subtitle">An independent, multi-agent security assessment team for your AI coding agent. A lead plans the engagement, twelve specialists test, and an independent validator must reproduce every serious finding before it counts.</p>
       <ul class="works" aria-label="Works in">
@@ -291,17 +291,17 @@ It's a payroll SaaS; report in English and French.</code></pre></div>
         <p class="small">Every scanner in a locked-down container that sees the code read-only and none of your files, keys or credentials. amd64 and arm64.</p>
         <span class="state"><span class="pill ok">Available</span></span>
       </article>
-      <article class="card mode rec">
+      <article class="card mode">
         <span class="flag">--sandbox lab</span>
         <h3>Lab</h3>
-        <p class="small">A throwaway running copy of the app and its databases on a network with no internet, with a synthetic account per role and canary records. Django, Laravel, Spring Boot, FastAPI, Flask, Node.js, Go, Rust.</p>
-        <span class="state"><span class="pill ok">New in 1.6</span></span>
+        <p class="small">A throwaway running copy of the app and its databases on a network with no internet, with a synthetic account per role and canary records. Django, Laravel, Spring Boot, FastAPI, Flask, Node.js, Go, Rust, ASP.NET Core, WordPress.</p>
+        <span class="state"><span class="pill ok">Available</span></span>
       </article>
-      <article class="card mode soon">
+      <article class="card mode rec">
         <span class="flag">--sandbox sealed</span>
         <h3>Sealed</h3>
-        <p class="small">The agent itself isolated; your AI key stays in a proxy outside the container, which allows only the AI service.</p>
-        <span class="state"><span class="pill na">Planned · 1.7</span></span>
+        <p class="small">The AI agent itself runs in the container, with no internet and none of your files. Your AI key stays in a proxy container that reaches only the AI service. For code you did not write.</p>
+        <span class="state"><span class="pill ok">New in 1.7</span></span>
       </article>
     </div>
     <div class="two">

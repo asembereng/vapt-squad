@@ -30,7 +30,7 @@ VECTOR_RX = r"^CVSS:4\.0/AV:[NALP]/AC:[LH]/AT:[NP]/PR:[NLH]/UI:[NPA]/VC:[HLN]/VI
 
 def scores_in_toolbox(ws: Path, eng: dict, vectors: list[str]) -> dict:
     """Compute CVSS 4.0 base scores with the toolbox's cvss package when it is not installed here."""
-    if (eng.get("sandbox") or {}).get("mode") not in sandboxlib.CONTAINER_MODES or not vectors:
+    if (eng.get("sandbox") or {}).get("mode") not in sandboxlib.CONTAINER_MODES or not vectors or sandboxlib.in_toolbox():
         return {}
     rt = sandboxlib.find_runtime()
     labels = sandboxlib.image_labels(rt, sandboxlib.image_ref((eng.get("sandbox") or {}).get("variant", "slim")))

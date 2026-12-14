@@ -1,0 +1,33 @@
+#!/bin/sh
+# vapt-squad sealed mode: runs inside the sealed container. Prepares the agent's home (the skill, its guardrail
+# hooks, and a placeholder credential), then starts the agent CLI. The container has no internet: the agent
+# reaches its AI service only through the key proxy (ANTHROPIC_BASE_URL / OPENAI_BASE_URL), which swaps the
+# placeholder for the real credential. Nothing here ever sees the real key.
+set -e
+mkdir -p "$HOME/.claude/skills"
+if [ -n "$VAPT_SKILL_DIR" ] && [ -d "$VAPT_SKILL_DIR" ]; then
+  ln -sfn "$VAPT_SKILL_DIR" "$HOME/.claude/skills/vapt-squad"
+  python3 "$VAPT_SKILL_DIR/scripts/install_hooks.py" --user >/dev/null 2>&1 || \
+    echo "vapt-seal-agent: could not install the guardrail hooks" >&2
+fi
+python3 - <<'PY'
+import json, os, pathlib
+home = pathlib.Path(os.environ["HOME"])
+# Claude Code: skip first-run screens; with an API key, hand it the placeholder through apiKeyHelper (a documented
+# setting) so it does not ask whether to trust a key found in the environment.
+state = home / ".claude.json"
+if not state.exists():
+    state.write_text(json.dumps({"hasCompletedOnboarding": True}))
+if os.environ.get("VAPT_SEAL_CRED") == "ANTHROPIC_API_KEY":
+    p = home / ".claude" / "settings.json"
+    s = json.loads(p.read_text()) if p.exists() else {}
+    s["apiKeyHelper"] = "echo " + os.environ.get("ANTHROPIC_API_KEY", "placeholder")
+    p.write_text(json.dumps(s, indent=2))
+PY
+[ "$VAPT_SEAL_CRED" = "ANTHROPIC_API_KEY" ] && unset ANTHROPIC_API_KEY
+case "${VAPT_AGENT:-claude}" in
+  claude) exec claude "$@" ;;
+  codex)  exec codex "$@" ;;
+  shell)  exec bash "$@" ;;
+  *) echo "vapt-seal-agent: unsupported agent ${VAPT_AGENT}" >&2; exit 2 ;;
+esac

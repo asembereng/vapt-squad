@@ -108,3 +108,70 @@ ENV PATH=/opt/browser/bin:$PATH PYTHONPATH=/opt/vapt CHROMIUM_PATH=/usr/bin/chro
 LABEL org.opencontainers.image.title="vapt-squad toolbox (browser)" io.vapt-squad.variant="browser"
 RUN chromium --version && python3 -c "import playwright, vapt_browser"
 USER 10001
+
+# ---- sealed variant: browser + the agent CLIs (Claude Code, Codex) and the AI-key proxy, for --sandbox sealed
+FROM browser AS sealed
+USER root
+COPY agents/package.json agents/package-lock.json /opt/agents/
+RUN cd /opt/agents && npm ci --omit=dev --no-audit --no-fund \
+ && rm -rf /opt/agents/node_modules/@anthropic-ai/claude-code-linux-*-musl \
+ && ln -s /opt/agents/node_modules/.bin/claude /usr/local/bin/claude \
+ && ln -s /opt/agents/node_modules/.bin/codex /usr/local/bin/codex \
+ && mkdir -m 1777 /home/agent
+COPY sealed/key_proxy.py /opt/vapt/key_proxy.py
+COPY sealed/vapt-seal-agent /usr/local/bin/vapt-seal-agent
+ENV DISABLE_AUTOUPDATER=1 DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    VAPT_IN_TOOLBOX=1
+LABEL org.opencontainers.image.title="vapt-squad toolbox (sealed)" io.vapt-squad.variant="sealed"
+RUN claude --version && codex --version && python3 -c "import ast; ast.parse(open('/opt/vapt/key_proxy.py').read())"
+USER 10001
+
+# ---- full variant: slim + CodeQL (licence-gated), .NET SDK, Java with OWASP Dependency-Check, cargo and cargo-deny
+FROM mcr.microsoft.com/dotnet/sdk:9.0@sha256:1dfdb27e9c2c345cb598925ccf6b13719ecfebea8467bd4745c23a3c108cdf84 AS dotnet
+FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b AS jre
+FROM slim AS full
+ARG TARGETARCH
+ARG CODEQL_VERSION=2.27.6
+ARG CODEQL_SHA256_amd64=ebdb5704296af9751b378a03b24fe1f7ede5727455905bb64a9a82939beb1b4b
+ARG CODEQL_SHA256_arm64=4d8da37ad4fc6527c95133c4097353cdc36d59c890be161d8c9efaa8c7381e91
+ARG DEPCHECK_VERSION=12.1.0
+ARG DEPCHECK_SHA256=0e5ba6ae58e753d5841048c6c8e495dbc4c7a4ea921a2b14daeac65195700532
+ARG CARGO_DENY_VERSION=0.22.3
+ARG CARGO_DENY_SHA256_amd64=f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+ARG CARGO_DENY_SHA256_arm64=7058ed596d0c395c793f8b9da2a5f9c1701bcf80988bead0e3774b30fc15b68d
+USER root
+COPY --from=dotnet /usr/share/dotnet /usr/share/dotnet
+COPY --from=jre /opt/java/openjdk /opt/java/openjdk
+COPY --from=rust /usr/local/cargo /usr/local/cargo
+COPY --from=rust /usr/local/rustup /usr/local/rustup
+RUN apt-get update && apt-get install -y --no-install-recommends zstd unzip libicu76 \
+ && rm -rf /var/lib/apt/lists/* \
+ && case "${TARGETARCH}" in amd64) cq=linux64; cd=x86_64; cqs=${CODEQL_SHA256_amd64}; cds=${CARGO_DENY_SHA256_amd64} ;; \
+      arm64) cq=linux-arm64; cd=aarch64; cqs=${CODEQL_SHA256_arm64}; cds=${CARGO_DENY_SHA256_arm64} ;; \
+      *) echo "unsupported arch ${TARGETARCH}"; exit 1 ;; esac \
+ && curl -fsSL --retry 5 -o /tmp/codeql.tar.zst \
+      "https://github.com/github/codeql-action/releases/download/codeql-bundle-v${CODEQL_VERSION}/codeql-bundle-${cq}.tar.zst" \
+ && echo "${cqs}  /tmp/codeql.tar.zst" | sha256sum -c - \
+ && tar --zstd -xf /tmp/codeql.tar.zst -C /opt && rm /tmp/codeql.tar.zst \
+ && curl -fsSL --retry 5 -o /tmp/dc.zip \
+      "https://github.com/jeremylong/DependencyCheck/releases/download/v${DEPCHECK_VERSION}/dependency-check-${DEPCHECK_VERSION}-release.zip" \
+ && echo "${DEPCHECK_SHA256}  /tmp/dc.zip" | sha256sum -c - \
+ && unzip -q /tmp/dc.zip -d /opt && rm /tmp/dc.zip \
+ && curl -fsSL --retry 5 -o /tmp/deny.tgz \
+      "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/cargo-deny-${CARGO_DENY_VERSION}-${cd}-unknown-linux-musl.tar.gz" \
+ && echo "${cds}  /tmp/deny.tgz" | sha256sum -c - \
+ && tar -xzf /tmp/deny.tgz -C /tmp && mv /tmp/cargo-deny-*/cargo-deny /usr/local/bin/ && rm -rf /tmp/deny.tgz /tmp/cargo-deny-* \
+ && ln -s /usr/share/dotnet/dotnet /usr/local/bin/dotnet \
+ && ln -s /opt/dependency-check/bin/dependency-check.sh /usr/local/bin/dependency-check
+# CodeQL's licence allows it only for open-source code and academic research (or with a GitHub Code Security
+# licence), so the bundled copy runs only when the person sets VAPT_ENABLE_CODEQL=1 to say their use is covered.
+COPY full/codeql-gate /usr/local/bin/codeql
+ENV JAVA_HOME=/opt/java/openjdk DOTNET_ROOT=/usr/share/dotnet DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 \
+    DOTNET_CLI_HOME=/tmp/dotnet NUGET_PACKAGES=/cache/nuget RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/cache/cargo \
+    PATH=/usr/local/cargo/bin:/opt/java/openjdk/bin:$PATH
+LABEL org.opencontainers.image.title="vapt-squad toolbox (full)" io.vapt-squad.variant="full"
+RUN chmod 0755 /usr/local/bin/codeql \
+ && for t in java dotnet cargo cargo-deny dependency-check; do command -v $t >/dev/null || { echo "missing $t"; exit 1; }; done \
+ && VAPT_ENABLE_CODEQL=1 codeql version --format=terse \
+ && cargo --version && dotnet --version && dependency-check --version
+USER 10001

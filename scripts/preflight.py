@@ -412,7 +412,8 @@ def main() -> int:
         allow_builds=bool(ab) if ab not in (None, "") else None,
         unattended=sandboxlib.is_unattended(bool(get("unattended"))),
         pull_allowed=bool(cfg.get("sandbox_pull")), variant=str(cfg.get("sandbox_variant", "slim")),
-        probe=os.environ.get("VAPT_SANDBOX_PROBE", "1") != "0", offline=bool(cfg.get("sandbox_offline")))
+        probe=os.environ.get("VAPT_SANDBOX_PROBE", "1") != "0", offline=bool(cfg.get("sandbox_offline")),
+        agent=str(cfg.get("sandbox_agent", "claude")), oci_runtime=str(cfg.get("sandbox_runtime", "") or ""))
     stops += [tuple(x) for x in sandbox["stop"]]
     warns += [tuple(x) for x in sandbox["warn"]]
     if sandbox["decision"]:
@@ -421,6 +422,12 @@ def main() -> int:
     if sandbox["mode"] == "lab":
         notices.append("Lab mode: after preflight, start the lab with python scripts/lab.py up (builds the app image the first "
                        "time), and run proof commands with toolbox.py run --lab. See references/labs.md.")
+    if sandbox["mode"] == "sealed" and not sandbox.get("inside"):
+        notices.append("Sealed mode: start the lab first if you want one (python scripts/lab.py up), then start the agent "
+                       "inside the sealed container with python scripts/toolbox.py seal --workspace <this folder>. The AI key "
+                       "stays in the proxy container. See references/sandbox.md section 7.")
+    if sandbox.get("inside"):
+        notices.append("Running inside the sealed container: tools run here directly; lab start/stop happens on the host.")
     if not sandbox["allow_builds"]:
         notices.append("Build steps are off: package installs, Gradle/Maven/MSBuild and CodeQL builds of compiled code are skipped "
                        "and recorded as coverage gaps (allow them with --allow-builds, or run in the toolbox).")
@@ -508,8 +515,12 @@ def main() -> int:
     sb = sandbox
     lines += ["", "## Sandbox", "",
               f"Mode: **{sb['mode']}** (requested {sb['requested']}; recommended {sb['recommended']}; ideal for this code {sb['ideal']}) · "
-              f"build steps {'allowed' if sb['allow_builds'] else 'off'} · image `{sb['image']['ref']}` "
-              f"{'present' if sb['image']['present'] else 'not downloaded'}", "",
+              f"build steps {'allowed' if sb['allow_builds'] else 'off'} · " + (
+                  "running inside the vapt-squad container" if sb.get("inside") else
+                  f"image `{sb['sealed']['ref']}` {'present' if sb['sealed']['ready'] else 'not on this machine'}"
+                  if sb["mode"] == "sealed" else
+                  f"image `{sb['image']['ref']}` {'present' if sb['image']['present'] else 'not downloaded'}")
+              + (f" · OCI runtime {sb['oci_runtime']}" if sb.get("oci_runtime") else ""), "",
               "| Option | Available | Note |", "|---|---|---|"] + \
              [f"| {o['mode']} | {'yes' if o['available'] else 'no'} | {o['reason']} |" for o in sb["options"]]
     if sb["mode"] == "ask":

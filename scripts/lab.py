@@ -10,8 +10,9 @@
   python scripts/lab.py logs   --workspace DIR [--tail N] [--service postgres]
   python scripts/lab.py down   --workspace DIR [--keep-image]
 
-Needs --sandbox lab in preflight, a container runtime and the toolbox image. Stacks: Django, Laravel, Spring
-Boot, FastAPI, Flask, Node.js, Go and Rust. The lab is built from a filtered copy of the target (never .git, .env
+Needs --sandbox lab (or sealed) in preflight, a container runtime and the toolbox image. Stacks: Django, Laravel,
+Spring Boot, FastAPI, Flask, Node.js, Go, Rust, ASP.NET Core and WordPress (a plugin, a theme or a site's
+wp-content). The lab is built from a filtered copy of the target (never .git, .env
 files, keys, local databases, virtualenvs, vendor, node_modules or target/) and runs on an internal container
 network with no internet and no published ports, as an unprivileged user with no Linux capabilities.
 Databases the app depends on (PostgreSQL, MySQL/MariaDB, Redis, MongoDB) run beside it as lab containers with
@@ -22,8 +23,9 @@ SPRING_DATASOURCE_URL…). Agents reach the lab only from the toolbox:
 
 (single quotes, so the variables are expanded inside the toolbox, not by your shell)
 
-Accounts: one per role, each with a canary marker (CANARY-<ROLE>-0001). Django and Laravel labs create them
-inside the app, with a ready session cookie or API token. Other stacks are seeded through the app's own HTTP
+Accounts: one per role, each with a canary marker (CANARY-<ROLE>-0001). Django, Laravel and WordPress labs
+create them inside the app, with a ready session cookie or API token (WordPress: an application password, sent
+as "Authorization: $VAPT_LAB_<KEY>_AUTH"). Other stacks are seeded through the app's own HTTP
 API by a project hook, vapt-lab-seed-http.py, run in the toolbox with VAPT_LAB_URL and VAPT_LAB_ACCOUNTS set;
 without a hook the lab generates credentials for the agent to register through the app, and the agent records
 the canaries it creates with `lab.py canary --add`. Credentials are stored only in assessment/lab/accounts.json
@@ -52,7 +54,7 @@ import sandboxlib  # noqa: E402
 
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "vendor", "venv", ".venv", "__pycache__", ".mypy_cache",
              ".pytest_cache", ".tox", ".idea", ".vscode", "assessment", ".vapt-lab", "dist", "build", "target",
-             ".gradle", ".next", ".nuxt", "coverage"}
+             ".gradle", ".next", ".nuxt", "coverage", "bin", "obj"}
 SKIP_FILES = re.compile(r"^(\.env(\..*)?|.*\.(pem|key|p12|pfx|jks|keystore|sqlite3?|db|dump|bak)|id_(rsa|ecdsa|ed25519).*|"
                         r".*\.sql\.gz|credentials(\..*)?|secrets?\.(json|ya?ml))$", re.I)
 KEEP_ENV = {".env.example", ".env.dist", ".env.sample", ".env.template"}
@@ -60,10 +62,12 @@ DEFAULT_PORT = 8000
 # The lab app's name on the lab network. Not "app": .app is an HSTS-preloaded top-level domain, so browsers
 # would force HTTPS on http://app:… ("app" stays as a second alias for scripts that use it).
 HOST = "lab-app"
-IN_APP_SEED = ("django", "laravel")  # stacks whose lab creates accounts inside the app
+IN_APP_SEED = ("django", "laravel", "wordpress")  # stacks whose lab creates accounts inside the app
+SNAPSHOT_RESET = ("django", "laravel")  # stacks whose data lives in the app volume (reset = restore a snapshot)
 HTTP_HOOK = "vapt-lab-seed-http.py"
 TEMPLATE = {"fastapi": "python", "flask": "python"}  # stacks sharing a lab template
-STACKS = ("django", "laravel", "spring", "fastapi", "flask", "node", "go", "rust")
+STACKS = ("django", "laravel", "spring", "fastapi", "flask", "node", "go", "rust", "dotnet", "wordpress")
+DOTNET_VERSIONS = ("9.0", "10.0")  # lab SDK/runtime images; older target frameworks build and run on 9.0
 SIDE_CAPS = ["CHOWN", "SETUID", "SETGID", "DAC_OVERRIDE", "FOWNER"]  # database images drop to their own user
 
 SERVICES = {
@@ -75,6 +79,7 @@ SERVICES = {
                                "PGUSER": "lab", "PGPASSWORD": pw, "PGDATABASE": "app", "POSTGRES_HOST": "db",
                                "POSTGRES_USER": "lab", "POSTGRES_PASSWORD": pw, "POSTGRES_DB": "app",
                                "SPRING_DATASOURCE_URL": "jdbc:postgresql://db:5432/app",
+                               "ConnectionStrings__DefaultConnection": f"Host=db;Port=5432;Database=app;Username=lab;Password={pw}",
                                "SPRING_DATASOURCE_USERNAME": "lab", "SPRING_DATASOURCE_PASSWORD": pw}},
     "mysql": {
         "image": "mariadb:11@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24",
@@ -84,19 +89,23 @@ SERVICES = {
         "app_env": lambda pw: {"DATABASE_URL": f"mysql://lab:{pw}@mysql:3306/app", "MYSQL_HOST": "mysql",
                                "MYSQL_PORT": "3306", "MYSQL_USER": "lab", "MYSQL_PASSWORD": pw, "MYSQL_DATABASE": "app",
                                "DB_HOST": "mysql", "DB_USER": "lab", "DB_PASSWORD": pw, "DB_NAME": "app",
+                               "WORDPRESS_DB_HOST": "mysql", "WORDPRESS_DB_USER": "lab", "WORDPRESS_DB_PASSWORD": pw,
+                               "WORDPRESS_DB_NAME": "app",
+                               "ConnectionStrings__DefaultConnection": f"Server=mysql;Port=3306;Database=app;User=lab;Password={pw}",
                                "SPRING_DATASOURCE_URL": "jdbc:mysql://mysql:3306/app",
                                "SPRING_DATASOURCE_USERNAME": "lab", "SPRING_DATASOURCE_PASSWORD": pw}},
     "redis": {
         "image": "redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
         "alias": "redis", "env": lambda pw: {}, "ready": ["redis-cli", "ping"],
         "app_env": lambda pw: {"REDIS_URL": "redis://redis:6379/0", "REDIS_HOST": "redis", "REDIS_PORT": "6379",
-                               "SPRING_DATA_REDIS_HOST": "redis"}},
+                               "SPRING_DATA_REDIS_HOST": "redis", "ConnectionStrings__Redis": "redis:6379"}},
     "mongo": {
         "image": "mongo:8@sha256:cfdf8c0faa29e1c50bc05925ce0851a5f358c43fe0ae352f605e6c17b1969b7b",
         "alias": "mongo", "env": lambda pw: {}, "ready": ["mongosh", "--quiet", "--eval", "db.runCommand({ping:1}).ok"],
         "app_env": lambda pw: {"MONGODB_URI": "mongodb://mongo:27017/app", "MONGO_URL": "mongodb://mongo:27017/app",
                                "MONGO_URI": "mongodb://mongo:27017/app",
-                               "SPRING_DATA_MONGODB_URI": "mongodb://mongo:27017/app"}},
+                               "SPRING_DATA_MONGODB_URI": "mongodb://mongo:27017/app",
+                               "ConnectionStrings__MongoDb": "mongodb://mongo:27017/app"}},
 }
 # dependency names that mean the app needs a service (searched in the dependency manifests)
 SERVICE_DEPS = {
@@ -108,6 +117,10 @@ SERVICE_DEPS = {
              r"[\"'\s=<>~^@,\]]",
     "mongo": r"[\"'\s/](mongodb|mongoose|pymongo|motor|mongo-driver|spring-boot-starter-data-mongodb)[\"'\s=<>~^@,\]]",
 }
+# .NET package references (in *.csproj) that mean a service
+DOTNET_DEPS = {"postgres": r"Include=\"Npgsql", "mysql": r"Include=\"(Pomelo\.EntityFrameworkCore\.MySql|MySqlConnector|MySql\.Data)",
+               "redis": r"Include=\"(StackExchange\.Redis|Microsoft\.Extensions\.Caching\.StackExchangeRedis)",
+               "mongo": r"Include=\"MongoDB\.Driver"}
 MANIFESTS = ("package.json", "requirements.txt", "requirements/base.txt", "pyproject.toml", "go.mod", "Cargo.toml",
              "pom.xml", "build.gradle", "build.gradle.kts", "composer.json")
 
@@ -202,7 +215,37 @@ def detect_port(app: Path, stack: str) -> tuple[int, list[str]]:
 def detect_services(app: Path, extra_roots: list[Path]) -> list[str]:
     text = "\n".join(_read(r / m) for r in [app, *extra_roots] for m in MANIFESTS)
     text += "\n" + "\n".join(_read(p) for p in app.glob("requirements*.txt"))
-    return [s for s, rx in SERVICE_DEPS.items() if re.search(rx, text, re.I)]
+    proj = "\n".join(_read(p) for p in list(app.glob("*.csproj")) + list(app.glob("*/*.csproj")))
+    return [s for s, rx in SERVICE_DEPS.items() if re.search(rx, text, re.I)
+            or (proj and re.search(DOTNET_DEPS[s], proj, re.I))]
+
+
+def _dotnet_web(d: Path) -> dict | None:
+    """An ASP.NET Core project in folder d: the project file, assembly name and lab SDK version."""
+    for p in sorted(d.glob("*.csproj")):
+        t = _read(p)
+        if "Microsoft.NET.Sdk.Web" not in t:
+            continue
+        asm = re.search(r"<AssemblyName>\s*([^<\s]+)\s*</AssemblyName>", t)
+        tfm = re.search(r"<TargetFrameworks?>\s*net(\d+)\.\d", t)
+        major = int(tfm.group(1)) if tfm else 9
+        return {"project": p.name, "assembly": asm.group(1) if asm else p.stem,
+                "dotnet": "10.0" if major >= 10 else "9.0", "tfm_major": major}
+    return None
+
+
+def _wordpress(d: Path) -> dict | None:
+    """A WordPress plugin, theme or site (wp-content) in folder d."""
+    if (d / "wp-content").is_dir() and ((d / "wp-config-sample.php").exists() or (d / "wp-includes").is_dir()
+                                       or (d / "wp-config.php").exists()):
+        return {"wp_kind": "site", "wp_slug": d.name}
+    st = d / "style.css"
+    if st.is_file() and re.search(r"(?m)^\s*Theme Name:", _read(st)[:4000]):
+        return {"wp_kind": "theme", "wp_slug": re.sub(r"[^a-z0-9_-]+", "-", d.name.lower()) or "theme"}
+    for p in sorted(d.glob("*.php")):
+        if re.search(r"(?m)^\s*\*?\s*Plugin Name:", _read(p)[:4000]):
+            return {"wp_kind": "plugin", "wp_slug": re.sub(r"[^a-z0-9_-]+", "-", d.name.lower()) or "plugin"}
+    return None
 
 
 def _python_app(app: Path) -> tuple[str, str]:
@@ -286,6 +329,14 @@ def detect(target: Path) -> dict | None:
             if b:
                 found = {"stack": "rust", "app_dir": rel, "bin": b}
                 break
+        dn = _dotnet_web(d)
+        if dn:
+            found = {"stack": "dotnet", "app_dir": rel, **dn}
+            break
+        wp = _wordpress(d)
+        if wp:
+            found = {"stack": "wordpress", "app_dir": rel, **wp}
+            break
     if not found:
         return None
     app = target / found["app_dir"]
@@ -293,7 +344,14 @@ def detect(target: Path) -> dict | None:
     found.setdefault("settings", "")
     found["port"] = port
     found["notes"] = notes
-    found["services"] = [] if found["stack"] in IN_APP_SEED else detect_services(app, [target])
+    found["services"] = ["mysql"] if found["stack"] == "wordpress" else \
+        ([] if found["stack"] in IN_APP_SEED else detect_services(app, [target]))
+    if found["stack"] == "dotnet" and found.get("tfm_major", 9) < 9:
+        found["notes"].append(f"targets net{found['tfm_major']}; the lab builds it with the .NET 9 SDK and runs it on "
+                              "the .NET 9 runtime (roll-forward), which can differ slightly from production")
+    if found["stack"] == "wordpress" and found["wp_kind"] == "site":
+        found["notes"].append("a whole site: its wp-content plugins and themes are installed into a fresh WordPress "
+                              "with an empty database; content and settings are not copied")
     return found
 
 
@@ -342,7 +400,12 @@ def toolbox_ready(rt: dict, eng: dict) -> str:
     return ref
 
 
+RUNTIME_ARGS: list[str] = []  # ['--runtime', 'runsc'] when the engagement asks for a stronger OCI runtime
+
+
 def sh(rt: dict, *args, check=False, capture=True, env=None, timeout=None) -> subprocess.CompletedProcess:
+    if args and args[0] == "run" and RUNTIME_ARGS:
+        args = ("run", *RUNTIME_ARGS, *args[1:])
     p = subprocess.run([rt["path"], *args], capture_output=capture, text=True, errors="replace", env=env, timeout=timeout)
     if check and p.returncode != 0:
         raise RuntimeError(f"{' '.join(args[:3])} failed: {(p.stderr or p.stdout).strip()[-600:]}")
@@ -394,6 +457,8 @@ def wait_ready(rt: dict, n: dict, toolbox: str, port: int, seconds: int = 180) -
 
 
 def seed_cmd(stack: str) -> list[str]:
+    if stack == "wordpress":
+        return ["sh", "/opt/vapt-lab/seed.sh"]
     if stack == "django":
         return ["python", "manage.py", "shell", "-c", "import runpy; runpy.run_path('/opt/vapt-lab/seed.py')"]
     return ["php", "/opt/vapt-lab/seed.php"]
@@ -415,6 +480,7 @@ def lab_env(ws: Path) -> dict:
             env["VAPT_LAB_SESSION_COOKIE"] = a.get("session_cookie", "sessionid")
         if a.get("token"):
             env[k + "_TOKEN"] = a["token"]
+            env[k + "_AUTH"] = f"{a.get('token_scheme', 'Bearer')} {a['token']}"  # ready Authorization header value
     return env
 
 
@@ -447,7 +513,7 @@ def write_summary(ws: Path, eng: dict) -> None:
               "| Canary | Where | Record | Belongs to |", "|---|---|---|---|"]
     for c in canaries(ws):
         lines.append(f"| `{c.get('canary')}` | {c.get('where', '')} | {c.get('id', '')} | {c.get('owner', '')} |")
-    if lab["stack"] in IN_APP_SEED:
+    if lab["stack"] in SNAPSHOT_RESET:
         diff = ["- Database: SQLite in a lab volume, not the production engine; SQL dialect differences can hide or "
                 "create injection behaviour, so confirm SQL findings in code (P1) too.",
                 "- Cache and email: in memory. Secret key: random for this lab. Allowed hosts: the lab names."]
@@ -474,7 +540,8 @@ def build_image(rt, n, target, info, labdir: Path) -> bool:
     args = ["build", "-t", n["image"], "-f", str(labdir / "context" / ".vapt-lab" / "Dockerfile"),
             "--build-arg", f"APP_DIR={info['app_dir']}", "--label", f"io.vapt-squad.lab={n['id']}"]
     for k, arg in (("settings", "BASE_SETTINGS"), ("app_module", "APP_MODULE"), ("main", "GO_MAIN"), ("bin", "BIN_NAME"),
-                   ("build", "BUILD_TOOL")):
+                   ("build", "BUILD_TOOL"), ("project", "PROJECT"), ("assembly", "ASSEMBLY"), ("dotnet", "DOTNET"),
+                   ("wp_kind", "WP_KIND"), ("wp_slug", "WP_SLUG")):
         if info.get(k):
             args += ["--build-arg", f"{arg}={info[k]}"]
     if info["stack"] in TEMPLATE:
@@ -604,6 +671,8 @@ def store(ws: Path, data: dict) -> None:
 def _hook(appdir: Path, info: dict, a) -> str:
     if a.seed:
         return a.seed
+    if info["stack"] == "wordpress":
+        return ""  # accounts and canaries come from the lab's own seed (wp-cli); hooks are not supported yet
     names_ = ("vapt-lab-seed.py", "vapt-lab-seed.php") if info["stack"] in IN_APP_SEED else (HTTP_HOOK,)
     return next((h for h in names_ if (appdir / h).exists()), "")
 
@@ -612,7 +681,7 @@ def cmd_plan(ws: Path, a) -> int:
     eng = load(ws)
     target, info = lab_target(eng)
     if not info:
-        print("No supported app found in the targets (labs: Django, Laravel, Spring Boot, FastAPI, Flask, Node.js, Go, Rust).")
+        print("No supported app found in the targets (labs: Django, Laravel, Spring Boot, FastAPI, Flask, Node.js, Go, Rust, ASP.NET Core, WordPress).")
         return 2
     n = names(ws)
     if a.port:
@@ -641,7 +710,7 @@ def cmd_up(ws: Path, a, reset: bool = False) -> int:
         return 2
     target, info = lab_target(eng)
     if not info:
-        print("No supported app found in the targets (labs: Django, Laravel, Spring Boot, FastAPI, Flask, Node.js, Go, Rust).",
+        print("No supported app found in the targets (labs: Django, Laravel, Spring Boot, FastAPI, Flask, Node.js, Go, Rust, ASP.NET Core, WordPress).",
               file=sys.stderr)
         return 2
     prev = eng.get("lab") or {}
@@ -689,7 +758,7 @@ def cmd_up(ws: Path, a, reset: bool = False) -> int:
         return 1
     notes = info["notes"] + data.get("notes", [])
     store(ws, data)
-    if info["stack"] in IN_APP_SEED:
+    if info["stack"] in SNAPSHOT_RESET:
         sh(rt, "exec", n["container"], "sh", "-c", "cd /data && tar --exclude=./.snapshot.tar -cf /data/.snapshot.tar .",
            check=True)
     eng["lab"] = {"status": "up", "stack": info["stack"], "target": str(target), "app_dir": info["app_dir"],
@@ -741,7 +810,7 @@ def cmd_reset(ws: Path, a) -> int:
     if not lab or lab.get("status") != "up":
         print("No running lab to reset.", file=sys.stderr)
         return 1
-    if lab["stack"] not in IN_APP_SEED:  # recreate the app and its databases, then seed again
+    if lab["stack"] not in SNAPSHOT_RESET:  # recreate the app and its databases, then seed again
         print("Recreating the app and its databases, then seeding again (new canary ids and tokens) …")
         return cmd_up(ws, a, reset=True)
     rt = rt_or_exit()
@@ -826,6 +895,16 @@ def main() -> int:
     ap.add_argument("--owner", help="role that owns the canary")
     a = ap.parse_args()
     ws = ws_from(a.workspace)
+    global RUNTIME_ARGS
+    try:
+        RUNTIME_ARGS = sandboxlib.runtime_args(load(ws))
+    except (OSError, ValueError):
+        RUNTIME_ARGS = []
+    if sandboxlib.in_toolbox() and a.action in ("up", "reset", "logs", "down", "status"):
+        print(f"lab.py {a.action} runs on the host, not inside the sealed container (it has no container engine). "
+              "Ask the person to run it on their machine; the lab app is reachable from here at $VAPT_LAB_URL.",
+              file=sys.stderr)
+        return 4
     return {"plan": cmd_plan, "up": cmd_up, "status": cmd_status, "reset": cmd_reset, "canary": cmd_canary,
             "logs": cmd_logs, "down": cmd_down}[a.action](ws, a)
 

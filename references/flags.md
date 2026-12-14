@@ -32,12 +32,14 @@ Flags can come from the command line, from a config file (`--config engagement.y
 ### Isolation (containers are optional)
 | Flag | Values | Default | Meaning |
 |---|---|---|---|
-| `--sandbox` | `ask`, `none`, `toolbox`, `lab`, `sealed` | `ask` | How the run is isolated. `ask`: preflight checks the machine, recommends an option from who wrote the code, and the agent shows the options to the person, who chooses. `none`: tools on this machine. `toolbox`: scanners in a locked-down container that sees the code read-only (`scripts/toolbox.py`). `lab`: toolbox plus a throwaway running copy of a Django or Laravel app for P2/P3 proof (`scripts/lab.py`, `references/labs.md`). `sealed` (v1.7) is designed but not yet available. See `references/sandbox.md`. |
+| `--sandbox` | `ask`, `none`, `toolbox`, `lab`, `sealed` | `ask` | How the run is isolated. `ask`: preflight checks the machine, recommends an option from who wrote the code, and the agent shows the options to the person, who chooses. `none`: tools on this machine. `toolbox`: scanners in a locked-down container that sees the code read-only (`scripts/toolbox.py`). `lab`: toolbox plus a throwaway running copy of the app for P2/P3 proof (`scripts/lab.py`, `references/labs.md`). `sealed`: the agent itself runs in the container with no internet and its AI key held by a proxy (`toolbox.py seal`). See `references/sandbox.md`. |
 | `--allow-builds` | flag | off without a container, on in the toolbox | Allow steps that execute the target's own code: package installs, Gradle/Maven/MSBuild, CodeQL builds of compiled languages. Without a container they run on your machine with your rights. |
 | `--unattended` | flag | auto (CI variables) | No person is present to choose. With `--sandbox ask` the run uses `toolbox` when a ready image exists, otherwise `none` with build steps off, and records the decision. |
 | config `sandbox_pull` | true/false | false | Unattended runs may download the toolbox image. |
 | config `sandbox_offline` | true/false | false | No network inside the toolbox: tools use the vulnerability databases already in the `vapt-squad-cache` volume. |
-| config `sandbox_variant` | `slim`, `full` | `slim` | Toolbox image variant (`full` arrives later). |
+| config `sandbox_variant` | `slim`, `browser`, `full` | `slim` | Toolbox image variant. `full` adds CodeQL (runs only with `VAPT_ENABLE_CODEQL=1`, see sandbox.md §5), .NET, Java with Dependency-Check, cargo-deny. Sealed mode always uses the `sealed` variant. |
+| config `sandbox_agent` | `claude`, `codex` | `claude` | Agent CLI started by `toolbox.py seal` in sealed mode. |
+| config `sandbox_runtime` | e.g. `runsc`, `kata` | unset | Stronger OCI runtime for every container vapt-squad starts (also `VAPT_OCI_RUNTIME`); preflight stops if the engine does not offer it. |
 
 ### What to apply
 | Flag | Values | Default |
@@ -132,7 +134,7 @@ Preflight applies these rules. They encode practice from OWASP WSTG/ASVS, PTES, 
 | S8 | `--end-date` in the past or malformed | The authorisation window has closed. |
 | S9 | A credential written literally in the config's `auth` block | Credentials in files end up in repositories and reports. Name environment variables instead, and rotate anything already shared. |
 | S10 | `--validate-auth` without an `auth` block | There is nothing to validate. |
-| S11 | `--sandbox` choice that cannot run here: no working container runtime, an image that does not match this version, `lab` for a stack without a lab template, or `sealed` before its release | Choose an available option; preflight lists them. |
+| S11 | `--sandbox` choice that cannot run here: no working container runtime, an image that does not match this version, `lab` for a stack without a lab template, `sealed` without its image, agent or AI credential, or a `sandbox_runtime` the engine does not offer | Choose an available option; preflight lists them. |
 
 ### WARN: needs explicit confirmation
 | ID | Rule | Why |
