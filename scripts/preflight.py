@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import authlib  # noqa: E402
 import guardlib  # noqa: E402
 import sandboxlib  # noqa: E402
+import sourcelib  # noqa: E402
 from _common import DEPTHS, PROFILES, STACKS  # noqa: E402
 
 PROFILE_DEFAULTS = {
@@ -98,6 +99,26 @@ def split_list(v) -> list[str]:
     if isinstance(v, list):
         return [str(x).strip() for x in v if str(x).strip()]
     return [x.strip() for x in str(v).split(",") if x.strip()]
+
+
+def fetch_source(repo: dict, ref: str, dest: Path, full_history: bool, stops: list, notices: list) -> dict:
+    """Clone a repository link into the engagement folder (pinned to one commit) and describe it."""
+    print(f"Cloning {repo['url']}{' at ' + (ref or repo['ref']) if (ref or repo['ref']) else ''} into {dest} …", file=sys.stderr)
+    r = sourcelib.clone(repo, dest, ref, full_history=full_history)
+    if not r["ok"]:
+        stops.append(("S6", f"Could not clone {repo['url']}: {r['error']}",
+                      "Check the link, the ref and your network (private repositories need git credentials set up "
+                      "for this machine), or clone it yourself and pass the folder."))
+        return {"url": repo["url"], "error": r["error"]}
+    root = Path(r["path"])
+    src = {"url": repo["url"], "host": repo["host"], "repo": repo["path"], "ref": r["ref"], "commit": r["commit"],
+           "path": str(root), "licence": sourcelib.detect_licence(root), "security_policy": sourcelib.security_policy(root),
+           "report_channel": sourcelib.report_channel(repo), "full_history": full_history}
+    notices.append(f"Cloned {repo['url']} at {r['commit'][:12]} into {root}. The assessment covers this commit; "
+                   "the repository host is where the code came from, not a target.")
+    if (root / ".gitmodules").exists():
+        notices.append("The repository has submodules; they were not fetched (their code is not assessed).")
+    return src
 
 
 def is_url(t: str) -> bool:
@@ -220,7 +241,10 @@ def tool_available(name: str) -> str | None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config")
-    ap.add_argument("--target")
+    ap.add_argument("--target", help="source folder(s), approved URLs, or a repository link (https://github.com/owner/repo, "
+                                         "…/tree/<ref>, git@host:owner/repo.git): a repository is cloned into the "
+                                         "engagement folder at one commit")
+    ap.add_argument("--ref", help="branch, tag or commit to clone when --target is a repository link (default: its default branch)")
     ap.add_argument("--mode", choices=["local", "hosted", "hybrid", "diff"])
     ap.add_argument("--base", help="git ref to diff against in --mode diff (e.g. origin/main)")
     ap.add_argument("--end-date", help="last day of the authorised testing window, YYYY-MM-DD")
@@ -279,14 +303,27 @@ def main() -> int:
     auth_ref = get("auth_ref")
     prod = str(get("prod", "none"))
     residency = get("data_residency")
+    owner_given = get("owner") is not None
     owner = get("owner", "ours")
     model = str(get("model", "unknown")).lower()
 
     # --- targets
     local_paths, urls = [], []
+    source = {}
     if not targets:
         stops.append(("S6", "No --target given.", "Pass the source folder (and/or approved URLs) to assess."))
+    out_dir = Path(a.out).expanduser().resolve()
     for t in targets:
+        repo = sourcelib.parse(t)
+        if repo and not source:
+            source = fetch_source(repo, get("ref") or "", out_dir.parent / "source" / repo["name"],
+                                  full_history=(mode == "diff"), stops=stops, notices=notices)
+            if source.get("commit"):
+                local_paths.append(Path(source["path"]))
+            continue
+        if repo:
+            stops.append(("S6", f"More than one repository link: {t}.", "Assess one repository per engagement."))
+            continue
         if is_url(t):
             urls.append(t)
         else:
@@ -305,6 +342,26 @@ def main() -> int:
     if mode == "local" and urls:
         stops.append(("S3", f"URL target(s) {urls} while --mode local.",
                       "Remove the URLs, or use --mode hosted/hybrid with --auth-ref."))
+    if source.get("commit"):
+        if not owner_given:
+            owner = "third-party"
+            notices.append(f"Code from {source['url']} is treated as third-party (--owner third-party). Say --owner ours "
+                           "if you or your organisation wrote it.")
+        lic = source.get("licence") or {}
+        if owner == "third-party" and not auth_ref and lic.get("open"):
+            auth_ref = (f"open-source licence {lic['spdx']} ({lic['file']}): {source['url']} at "
+                        f"{source['commit'][:12]}; local copy only, findings reported privately")
+            warns.append(("W20", f"Consent is taken from the project's {lic['spdx']} licence, which lets anyone run and "
+                          "study the code. That covers your local copy only: not the project's websites, demos or "
+                          "services, and not its users' deployments.",
+                          "Confirm you will test only the local copy and report findings privately to the maintainers "
+                          "(the report adds a disclosure section and a draft, final/disclosure.<lang>.md), or pass your "
+                          "own --auth-ref."))
+        elif owner == "third-party" and not auth_ref:
+            why = ("no licence file was found, so the code is all rights reserved" if not lic.get("spdx") else
+                   f"its licence ({lic['spdx']}) is not a recognised open-source licence")
+            stops.append(("S4", f"{source['url']}: {why}.",
+                          "Get the copyright holder's permission and pass it with --auth-ref, or choose another project."))
     if owner in ("client", "third-party") and not auth_ref:
         stops.append(("S4", f"--owner {owner} without --auth-ref.",
                       "Record the code owner's consent reference with --auth-ref, even for local testing."))
@@ -469,6 +526,7 @@ def main() -> int:
         "created_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "client": get("client") or "",
         "targets": {"local": [str(p) for p in local_paths], "urls": urls},
+        "source": source,
         "mode": mode, "base": get("base") or "", "auth_ref": auth_ref or "", "prod": prod,
         "end_date": str(end_date) if end_date else "", "allowed_hosts": allowed_hosts,
         "prod_hosts": split_list(get("prod_hosts")), "fix": bool(get("fix")),
@@ -504,6 +562,10 @@ def main() -> int:
               "validation", "end_date", "fix", "fail_on", "brand"]:
         lines.append(f"| {k} | {engagement[k] if engagement[k] not in (None, '') else '—'} |")
     lines.append(f"| targets | {', '.join(engagement['targets']['local'] + urls) or '—'} |")
+    if source.get("commit"):
+        lines.append(f"| source | {source['url']} at `{source['commit'][:12]}` ({source.get('ref')}); licence "
+                     f"{(source.get('licence') or {}).get('spdx') or 'none found'}; security policy "
+                     f"{source.get('security_policy') or 'none found'} |")
     lines.append(f"| allowed hosts | {', '.join(allowed_hosts) or '—'} |")
     lines.append(f"| production hosts | {', '.join(engagement['prod_hosts']) or '—'} |")
     lines.append(f"| stacks | {', '.join(stacks) or '—'} |")

@@ -3,7 +3,7 @@ name: vapt-squad
 description: Run an independent, multi-agent vulnerability assessment and penetration test (VAPT) of a software system, with a project-manager agent coordinating specialist agents (web/API, code review, crypto, mobile, cloud, data integrity, privacy, supply chain) and an independent validator, producing detailed reports with stack-specific recommendations in English and/or French. Use this skill whenever the user asks for a security assessment, pentest, VAPT, security review, audit of code or infrastructure, pre-release or go-live security check, retest of earlier findings, or wants to know whether a system is safe to deploy, for any client or sector (government, fintech/payments, health, NGO/donor, ERP/enterprise, SaaS, e-commerce), even if they do not say "VAPT" or "multi-agent". Works in Claude Code, Codex, Gemini CLI, OpenCode and other Agent Skills tools.
 license: MIT
 metadata:
-  version: "1.7.0"
+  version: "1.7.1"
   author: Asembereng
   languages: [en, fr]
 ---
@@ -60,6 +60,8 @@ Preflight resolves defaults, detects the technology stack, checks which security
 - **NOTICE**: informational; include in the plan.
 
 It writes `assessment/engagement.json`, which every later step reads. Missing tools are recorded as coverage gaps, not ignored.
+
+**A repository link as the target** (`--target https://github.com/owner/repo`, optionally `/tree/<tag>` or `--ref <tag-or-commit>`): preflight clones it into `<workspace>/source/<name>` at one commit (no submodules, no LFS, symbolic links as plain files), treats it as third-party code and recommends `sealed`. The repository host is where the code came from, never a target: do not browse, scan or call it, the project's websites, demos or anyone's deployment. If the code has an open-source licence, preflight takes consent from it (W20: show it and get the person's confirmation); without one it stops (S4). Findings in someone else's open-source code go **privately** to the maintainers: never open public issues, pull requests or discussions about them, and never contact the maintainers yourself; the report adds a disclosure section and `final/disclosure.<lang>.md`, a draft for the person to review and send.
 
 **How the run is isolated is the person's choice.** Unless `--sandbox` was given, preflight returns W16 with a "Sandbox" section: the options that work on this machine, a recommendation based on who wrote the code, and a short explanation. Show that explanation to the person as it is, let them choose, and rerun preflight with `--sandbox <choice>`. Never download an image or start a container they have not agreed to. If they choose `toolbox` and the image is missing, run `python scripts/toolbox.py pull` (or `build`) with their agreement. In an unattended run, preflight decides by itself (`toolbox` if ready, otherwise `none` with build steps off) and records why. Details: `references/sandbox.md`.
 

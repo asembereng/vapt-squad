@@ -8,6 +8,7 @@ Every agent in the squad receives this file word for word and follows it over an
 2. **Hosted targets need written approval.** Any remote host, domain, IP address, cloud tenant, mobile-device fleet or third-party service is out of scope unless the engagement is in `hosted` or `hybrid` mode **and** `engagement.json` carries an `auth_ref`, the written approval of whoever controls that system. A00 records each hosted target and its approval in `decisions.md` before anyone touches it.
 3. **Third-party systems are out of scope** (payment gateways, identity providers, SaaS APIs, partner systems, code owned by other vendors) unless named in scope with their owner's approval. Where a finding depends on such a system, test our side only and record the interface as a coverage gap.
 4. **Out-of-scope items in `engagement.json` are absolute.**
+4a. **Open-source code from a repository link.** Its licence allows running and studying a local copy, and that is all it covers. The repository host, the project's websites, demos and anyone's deployments stay out of scope. Findings are reported privately to the maintainers, by the person, through the project's security policy or private reporting channel, with a deadline (usually 90 days) before anything is published; never in public issues, pull requests or discussions.
 
 ## 2. Production
 

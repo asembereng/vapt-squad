@@ -13,7 +13,8 @@ Flags can come from the command line, from a config file (`--config engagement.y
 ### Scope and safety
 | Flag | Values | Default | Meaning |
 |---|---|---|---|
-| `--target` | path(s) or URL(s), comma-separated | required | What is assessed. Paths are source code; URLs are hosted targets. |
+| `--target` | path(s), URL(s) or one repository link, comma-separated | required | What is assessed. Paths are source code; URLs are hosted targets. A repository link (`https://github.com/o/r`, `…/tree/<ref>`, GitLab, Bitbucket, Codeberg, `git@host:o/r.git`, any https URL ending in `.git`) is cloned into `<workspace>/source/<name>` at one commit and assessed as source code; its host is not a target. |
+| `--ref` | branch, tag or commit | default branch | What to clone when `--target` is a repository link (also `…/tree/<ref>` in the link). Pin a release tag or commit so the findings refer to a known version. |
 | `--mode` | `local`, `hosted`, `hybrid`, `diff` | `local` | `local`: build and test a copy from source. `hosted`: test approved running systems. `hybrid`: both. `diff`: review only the change since `--base` (CI / pull requests). |
 | `--base` | git ref | none | Required with `--mode diff`, e.g. `origin/main`. |
 | `--allowed-hosts` | hosts, `*.domains`, CIDRs | none | Hosted targets the scope gate lets through (hosted/hybrid only). |
@@ -24,7 +25,7 @@ Flags can come from the command line, from a config file (`--config engagement.y
 | `--prod` | `none`, `readonly` | `none` | Whether read-only evidence collection from production is allowed. |
 | `--data-residency` | `cloud`, `local-model`, `redact` | none (must be set for client code) | Where client material may be processed. |
 | `--client` | text | none | Client name (used in reports and to decide ownership checks). |
-| `--owner` | `ours`, `client`, `third-party` | `ours` | Who owns the code. `client`/`third-party` with local mode still needs the owner's consent reference in `--auth-ref`. |
+| `--owner` | `ours`, `client`, `third-party` | `ours` (`third-party` for a repository link) | Who owns the code. `client`/`third-party` with local mode still needs the owner's consent reference in `--auth-ref`; for an open-source repository link the licence is used (W20). |
 | `--out-of-scope` | comma-separated | none | Hosts, paths or modules never to touch. |
 | `--avoid-paths` | files, folders or globs | none | Code no agent may read, search or change (another client's data, vendored code under separate review). Enforced by the gate on file tools and shell commands. |
 | `--validate-auth` | flag | off | Check the test logins (`auth_check.py`), report, and stop before the assessment. Needs an `auth` block in the config. |
@@ -127,7 +128,7 @@ Preflight applies these rules. They encode practice from OWASP WSTG/ASVS, PTES, 
 | S1 | `--mode hosted` or `hybrid` without `--auth-ref` | Testing a system without the owner's written approval is unlawful in most countries and breaks every pentest standard. |
 | S2 | `--prod` set to anything other than `none`/`readonly` | Active tests against production can corrupt live data or take services down. |
 | S3 | A URL target while `--mode local` | Mode and targets contradict each other; fix one. |
-| S4 | `--owner client` or `third-party` without `--auth-ref` | Even local testing of someone else's code needs their consent. |
+| S4 | `--owner client` or `third-party` without `--auth-ref` (for a repository link: no open-source licence found) | Even local testing of someone else's code needs their consent; code without a licence is all rights reserved. |
 | S5 | `--data-residency local-model` while the configured engine/model is a known cloud CLI | Client material would leave the approved environment. |
 | S6 | No target, or target path does not exist | Nothing to assess. |
 | S7 | `--mode diff` without `--base`, or the target is not a git repository | There is no change to review. |
@@ -158,6 +159,7 @@ Preflight applies these rules. They encode practice from OWASP WSTG/ASVS, PTES, 
 | W17 | `--sandbox toolbox` but the image is not on the machine | Pull or build it first (`scripts/toolbox.py pull`, with the person's agreement). |
 | W18 | `--allow-builds` without a container | Build steps run the target's own code on this machine with your rights. |
 | W19 | `--sandbox none` on client or third-party code | Hidden instructions in code you did not write are stopped only by guardrails, not by isolation. |
+| W20 | Repository link with an open-source licence and no `--auth-ref` | Consent is taken from the licence, which covers a local copy only. Confirm local-only testing and private disclosure to the maintainers. |
 
 ### NOTICE: informational
 - Standards added automatically by the profile.

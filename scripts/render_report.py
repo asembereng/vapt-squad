@@ -140,6 +140,9 @@ def build_placeholders(ws: Path, eng: dict, findings: list[dict], lang: str, bra
     title_of = lambda f: localized(ws, f, lang)[0]  # noqa: E731
     client = eng.get("client") or "—"
     targets = ", ".join(eng["targets"]["local"] + eng["targets"]["urls"]) or "—"
+    src = eng.get("source") or {}
+    if src.get("commit"):
+        targets = f"{src['url']} @ {src['commit'][:12]}" + (f", {', '.join(eng['targets']['urls'])}" if eng["targets"]["urls"] else "")
     models = ", ".join([eng.get("model") or "unknown"] + (eng.get("cross_model") or []))
     ph = {}
     ph["CLASSIFICATION"] = t["classification"].format(client=client)
@@ -427,6 +430,77 @@ def to_pdf(docx_path: Path) -> bool:
     return r.returncode == 0
 
 
+DISCLOSURE = {
+    "en": {
+        "title": "Responsible disclosure", "draft": "Disclosure draft",
+        "intro": "This assessment covers {url} at commit `{commit}`, a local copy of an open-source project. The "
+                 "maintainers have not seen these findings yet.",
+        "rules": ["Report privately to the maintainers first. Do not open public issues, pull requests or discussions "
+                  "about these findings, and do not publish them, until a fix is released or the deadline below passes.",
+                  "Send the findings that matter: say what is affected (this commit and, if you checked, the latest "
+                  "release), how to reproduce it on a local copy, and the impact. Leave out anything about your own "
+                  "systems or clients.",
+                  "Offer a deadline, usually 90 days from your first report, and agree a date for publication with "
+                  "the maintainers. If the project uses CVEs, they or GitHub can request one.",
+                  "Never test the project's websites, demos or other people's deployments to confirm a finding."],
+        "where": "Where to report", "policy": "The project's security policy: `{file}` in the repository.",
+        "channel": "Private reporting: {channel}.",
+        "none": "No security policy was found. Look for a security contact in the README or the maintainers' profiles, "
+                "or ask in a public channel for a private contact without giving details.",
+        "findings": "Findings to report", "subject": "Subject",
+        "subject_text": "Security report: {n} issue(s) in {repo} at {commit}",
+        "note": "Review this draft before sending; it lists open findings only and includes no proof details.",
+    },
+    "fr": {
+        "title": "Divulgation responsable", "draft": "Brouillon de signalement",
+        "intro": "Cette évaluation porte sur {url} au commit `{commit}`, une copie locale d'un projet open source. "
+                 "Les mainteneurs n'ont pas encore vu ces constats.",
+        "rules": ["Signalez d'abord en privé aux mainteneurs. N'ouvrez pas d'issue, de pull request ou de discussion "
+                  "publique sur ces constats, et ne les publiez pas, avant la sortie d'un correctif ou l'échéance ci-dessous.",
+                  "Envoyez les constats utiles : ce qui est affecté (ce commit et, si vous l'avez vérifié, la dernière "
+                  "version), comment le reproduire sur une copie locale, et l'impact. N'incluez rien sur vos propres "
+                  "systèmes ou clients.",
+                  "Proposez une échéance, en général 90 jours après le premier signalement, et convenez d'une date de "
+                  "publication avec les mainteneurs. Si le projet utilise des CVE, eux ou GitHub peuvent en demander une.",
+                  "Ne testez jamais les sites, démos ou déploiements d'autres personnes pour confirmer un constat."],
+        "where": "Où signaler", "policy": "La politique de sécurité du projet : `{file}` dans le dépôt.",
+        "channel": "Signalement privé : {channel}.",
+        "none": "Aucune politique de sécurité trouvée. Cherchez un contact sécurité dans le README ou les profils des "
+                "mainteneurs, ou demandez publiquement un contact privé sans donner de détails.",
+        "findings": "Constats à signaler", "subject": "Objet",
+        "subject_text": "Rapport de sécurité : {n} problème(s) dans {repo} au commit {commit}",
+        "note": "Relisez ce brouillon avant l'envoi ; il ne liste que les constats ouverts, sans détails de preuve.",
+    },
+}
+
+
+def disclosure(eng: dict, findings: list, lang: str, ws: Path, draft: bool) -> str:
+    """Responsible-disclosure section (technical report) or draft (final/disclosure.<lang>.md) for open-source code."""
+    src = eng.get("source") or {}
+    if not src.get("commit"):
+        return ""
+    d = DISCLOSURE.get(lang, DISCLOSURE["en"])
+    commit = src["commit"][:12]
+    lines = [f"# {d['draft']}" if draft else f"## {d['title']}", "",
+             d["intro"].format(url=src["url"], commit=commit), ""]
+    lines += [f"- {r}" for r in d["rules"]] + ["", f"### {d['where']}", ""]
+    if src.get("security_policy"):
+        lines.append(f"- {d['policy'].format(file=src['security_policy'])}")
+    if src.get("report_channel"):
+        lines.append(f"- {d['channel'].format(channel=src['report_channel'])}")
+    if not (src.get("security_policy") or src.get("report_channel")):
+        lines.append(f"- {d['none']}")
+    if draft:
+        open_ = [f for f in findings if f["meta"].get("status") not in CLOSED]
+        lines += ["", f"### {d['findings']}", "",
+                  f"**{d['subject']}:** {d['subject_text'].format(n=len(open_), repo=src.get('repo') or src['url'], commit=commit)}",
+                  ""]
+        lines += [f"- {f['meta'].get('id')} · {tp(lang, f['meta'].get('priority'))} · CVSS "
+                  f"{num(lang, f['meta'].get('cvss_score'))} · {localized(ws, f, lang)[0]}" for f in open_] or ["- —"]
+        lines += ["", f"*{d['note']}*"]
+    return "\n".join(lines) + "\n"
+
+
 def retest_plan(ws, findings, lang) -> str:
     t = L[lang]
     rows = []
@@ -474,6 +548,9 @@ def main() -> int:
                 print(f"Missing narrative {narr.name}; run init_workspace.py")
                 continue
             text, n_comments = strip_comments(fill(narr.read_text(encoding="utf-8"), ph))
+            if kind == "technical":
+                text = text.rstrip() + "\n\n" + disclosure(eng, findings, lang, ws, draft=False) if \
+                    (eng.get("source") or {}).get("commit") else text
             text = re.sub(r"\n{3,}", "\n\n", text)
             empty = [h for h, body in re.findall(r"^## (.+?)\n(.*?)(?=^## |\Z)", text, re.S | re.M) if not body.strip()]
             out_md = final / f"{kind}.{lang}.report.md"
@@ -492,6 +569,9 @@ def main() -> int:
                 else:
                     msg += " (python-docx not installed: pip install python-docx)"
             print(msg)
+        if (eng.get("source") or {}).get("commit"):
+            (final / f"disclosure.{lang}.md").write_text(disclosure(eng, findings, lang, ws, draft=True), encoding="utf-8")
+            print(f"disclosure.{lang}.md")
         if "retest" in eng.get("report", ["retest"]):
             (final / f"retest-plan.{lang}.md").write_text(retest_plan(ws, findings, lang), encoding="utf-8")
             print(f"retest-plan.{lang}.md")

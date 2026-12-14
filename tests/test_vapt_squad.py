@@ -1226,5 +1226,111 @@ class TestSealed(unittest.TestCase):
             del os.environ["VAPT_IN_TOOLBOX"]
 
 
+class TestRepoSource(unittest.TestCase):
+    """--target as a repository link: parsing, licence detection, safe pinned clone, consent and disclosure."""
+
+    MIT = ("MIT License\n\nCopyright (c) 2026 Example\n\nPermission is hereby granted, free of charge, to any person "
+           "obtaining a copy of this software and associated documentation files (the \"Software\")...\n")
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.saved = os.environ.get("VAPT_ALLOW_FILE_REPOS")
+        os.environ["VAPT_ALLOW_FILE_REPOS"] = "1"
+
+    def tearDown(self):
+        if self.saved is None:
+            os.environ.pop("VAPT_ALLOW_FILE_REPOS", None)
+        else:
+            os.environ["VAPT_ALLOW_FILE_REPOS"] = self.saved
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def make_repo(self, licence=True):
+        r = self.tmp / ("upstream" if licence else "upstream-nolic")
+        r.mkdir()
+        (r / "app.py").write_text("from flask import Flask\napp = Flask(__name__)\n")
+        (r / "requirements.txt").write_text("flask==3.0.0\n")
+        if licence:
+            (r / "LICENSE").write_text(self.MIT)
+            (r / "SECURITY.md").write_text("Report privately to security@example.invalid\n")
+        os.symlink("/etc/passwd", r / "passwd-link")
+        g = ["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid", "-C", str(r)]
+        for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "one"], ["tag", "v1"]):
+            subprocess.run(g + args, check=True, capture_output=True)
+        (r / "later.py").write_text("x = 1\n")
+        subprocess.run(g + ["add", "-A"], check=True, capture_output=True)
+        subprocess.run(g + ["commit", "-qm", "two"], check=True, capture_output=True)
+        return r
+
+    def test_parse_repository_links(self):
+        import sourcelib
+        p = sourcelib.parse("https://github.com/owner/proj/tree/v2.1.0")
+        self.assertEqual((p["url"], p["name"], p["ref"], p["path"]), ("https://github.com/owner/proj", "proj", "v2.1.0", "owner/proj"))
+        self.assertEqual(sourcelib.parse("https://github.com/owner/proj.git")["name"], "proj")
+        self.assertEqual(sourcelib.parse("https://github.com/owner/proj/issues/4")["url"], "https://github.com/owner/proj")
+        self.assertEqual(sourcelib.parse("git@github.com:owner/proj.git")["path"], "owner/proj")
+        self.assertEqual(sourcelib.parse("https://gitlab.com/grp/sub/proj/-/tree/dev")["path"], "grp/sub/proj")
+        self.assertEqual(sourcelib.parse("https://gitlab.com/grp/sub/proj/-/tree/dev")["ref"], "dev")
+        self.assertEqual(sourcelib.parse("https://git.example.org/x/y.git")["name"], "y")
+        for not_repo in ("https://app.example.com/login", "https://github.com/owner", "http://github.com/o/r", "./src"):
+            self.assertIsNone(sourcelib.parse(not_repo), not_repo)
+        self.assertIn("security/advisories/new", sourcelib.report_channel(p))
+
+    def test_licence_detection(self):
+        import sourcelib
+        d = self.tmp / "l"
+        d.mkdir()
+        self.assertEqual(sourcelib.detect_licence(d)["spdx"], "")
+        (d / "LICENSE").write_text(self.MIT)
+        self.assertEqual(sourcelib.detect_licence(d), {"spdx": "MIT", "file": "LICENSE", "open": True})
+        (d / "LICENSE").write_text("Business Source License 1.1\nLicensor: X\n")
+        self.assertFalse(sourcelib.detect_licence(d)["open"])
+        (d / "LICENSE").write_text("                                 Apache License\n                           Version 2.0, January 2004\n")
+        self.assertEqual(sourcelib.detect_licence(d)["spdx"], "Apache-2.0")
+
+    def test_repository_link_is_cloned_pinned_and_safe(self):
+        up = self.make_repo()
+        ws = self.tmp / "ws"
+        code, out = run("preflight.py", "--target", f"file://{up}", "--ref", "v1", "--sandbox", "none",
+                        "--profile", "generic", "--out", ws / "assessment")
+        eng = json.loads((ws / "assessment" / "engagement.json").read_text())
+        src = eng["source"]
+        root = Path(src["path"])
+        self.assertEqual(root.resolve(), (ws / "source" / "upstream").resolve())
+        tag = subprocess.run(["git", "-C", str(up), "rev-parse", "v1^{commit}"], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(src["commit"], tag)                      # pinned to the tag, not the newer commit
+        self.assertFalse((root / "later.py").exists())
+        self.assertFalse((root / "passwd-link").is_symlink())     # links become plain files
+        self.assertEqual(eng["owner"], "third-party")
+        self.assertTrue(eng["auth_ref"].startswith("open-source licence MIT"))
+        self.assertIn("W20", out)
+        self.assertNotIn("S4", out)
+        self.assertEqual(src["security_policy"], "SECURITY.md")
+        self.assertEqual(eng["targets"]["urls"], [])              # the repository host is not a test target
+        self.assertIn(str(root), eng["targets"]["local"])
+        # rerun reuses the copy
+        code2, out2 = run("preflight.py", "--target", f"file://{up}", "--ref", "v1", "--sandbox", "none",
+                          "--profile", "generic", "--out", ws / "assessment")
+        self.assertNotIn("Could not clone", out2)
+
+        # disclosure section and draft
+        run("init_workspace.py", "--workspace", ws)
+        (ws / "assessment" / "findings" / "F-301.md").write_text(FINDING)
+        run("render_report.py", "--workspace", ws, "--format", "md", "--lang", "en")
+        draft = (ws / "assessment" / "final" / "disclosure.en.md").read_text()
+        self.assertIn("SECURITY.md", draft)
+        self.assertIn(src["commit"][:12], draft)
+        self.assertIn("F-301", draft)
+        tech = (ws / "assessment" / "final" / "technical.en.report.md").read_text()
+        self.assertIn("## Responsible disclosure", tech)
+
+    def test_no_licence_stops(self):
+        up = self.make_repo(licence=False)
+        ws = self.tmp / "ws2"
+        code, out = run("preflight.py", "--target", f"file://{up}", "--sandbox", "none", "--out", ws / "assessment")
+        self.assertEqual(code, 2)
+        self.assertIn("S4", out)
+        self.assertIn("all rights reserved", out)
+
+
 if __name__ == "__main__":
     unittest.main()

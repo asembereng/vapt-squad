@@ -75,9 +75,12 @@ Run a security assessment of this repo before go-live. It's a payroll SaaS; repo
 /vapt-squad ./src --profile fintech --depth deep --lang en,fr
 /vapt-squad ./src --dry-run                                   # plan, team and test list only
 /vapt-squad . --mode diff --base origin/main                  # review a pull request
+/vapt-squad https://github.com/owner/project/tree/v2.4.0 --sandbox sealed   # an open-source project
 ```
 
 The lead agent runs a **preflight** that resolves your options, detects the stack and applies best-practice checks: it **stops** on, for example, hosted testing without an authorisation reference, and **asks you to confirm** risky choices such as a quick scan of a payments system. It also **asks how you want the run isolated** (next section). Then it builds the workspace, runs the team and renders the reports in `assessment/final/`.
+
+**Open-source projects:** give a repository link and the skill clones it at one commit (a tag, branch or commit you choose) into the workspace, safely: no submodules, no LFS, symbolic links as plain files. It treats the code as third-party, takes consent from its open-source licence (it stops if there is none), never touches the project's websites or anyone's deployment, and adds a responsible-disclosure section and a private report draft (`final/disclosure.<lang>.md`) pointing at the project's security policy.
 
 ## Containers are optional
 

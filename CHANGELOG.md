@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The project follows [Semantic Versioning](https://semver.org/).
 
+## [1.7.1] – 2026-12-14
+
+### Added
+- **Repository links as targets.** `--target https://github.com/owner/repo` (also `…/tree/<ref>`, GitLab, Bitbucket, Codeberg and other git hosts, `git@host:owner/repo.git`, any https URL ending in `.git`) and `--ref <branch|tag|commit>`. Preflight clones the repository into `<workspace>/source/<name>` at one commit and records the URL, ref, commit, licence and security policy in `engagement.json` (`source`). The clone allows only https and ssh, never prompts for credentials, fetches no submodules or Git LFS objects, runs no hooks, and checks symbolic links out as plain files. Diff mode fetches the full history so `--base` works. The repository host is recorded as the code's origin, never as a test target.
+- **Open-source consent.** Code from a repository link is treated as third-party unless `--owner ours` is given. With a recognised open-source licence and no `--auth-ref`, preflight records the licence as the consent reference and asks for confirmation (W20: local copy only, private disclosure). Without a licence, or with a source-available licence (BUSL, SSPL, Elastic), it stops (S4).
+- **Responsible disclosure.** For such engagements the technical report ends with a disclosure section, and `render_report.py` writes `final/disclosure.<lang>.md` (English, French): where to report (the project's `SECURITY.md`, GitHub private vulnerability reporting or a confidential GitLab issue), the rules (private first, a deadline of about 90 days, no testing of live deployments) and the list of open findings for the person to review and send.
+- Rule 4a in the rules of engagement; tests for link parsing, licence detection, the pinned and hardened clone, consent and the disclosure draft.
+
 ## [1.7.0] – 2026-12-14
 
 ### Added
